@@ -17,7 +17,7 @@ The design is in [PLAN.md](PLAN.md). Check this file with
 - [ ] Playwright end-to-end tests against wrangler dev (`e2e/`) ^e2e who:claude needs:ts
 - [ ] The cloudmail endpoint type and contract vectors on the SubEtha side ^subetha-endpoint #external
   Changes in curtcox/subetha (PLAN §11).
-- [ ] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci
+- [x] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci done:2026-12-18
 
 ## Phase 9. Instances and gateways
 

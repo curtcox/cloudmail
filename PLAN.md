@@ -610,7 +610,7 @@ examples/        instance files for example.com (§2.1)
 - **Export.** Self-serve and documented (PRINCIPLES §3.1.1): mbox per mailbox, plus JSON for
   everything else, with 256t bundle support once that schema is settled.
 - **CI.** Typecheck, unit and Miniflare tests, spec vectors, OpenAPI drift, the cost-model check,
-  e2e, the file-size check, and `tl check --strict` once `TASKS.md` exists.
+  e2e, the file-size check, and `tl check --strict` on `TASKS.md`.
 
 ## 13. Phases
 
