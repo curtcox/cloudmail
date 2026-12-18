@@ -2,10 +2,42 @@
 
 Simple, web-based, agent-friendly email for domains on Cloudflare.
 
-Status: **plan only**. Nothing is built yet. This document holds the design, the phases and the
-open questions. Once work starts, status moves to a `TASKS.md`
-[Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md) list, as in the
-sibling repositories, and this file keeps only the design.
+Status: **phases 0 to 8 are built** (§13), except for the items listed below. This document holds
+the design. Where the build differs from it, the list below wins. How to run it is in
+[docs/self-hosting.md](docs/self-hosting.md), automation is in [docs/api.md](docs/api.md), and
+the security model is in [docs/security.md](docs/security.md).
+
+### Where the implementation differs
+
+- **Single tenant.** Tables have no `account_id`. A hosted mode would add it (§2). The data model
+  sketch in §4 is the original design. The schema itself is in `worker/migrations/`.
+- **Durable Objects.** `HubDO` (live events per mailbox) and `LimiterDO` (token buckets) replace
+  `MailboxDO` and `RateDO`. D1 updates serialize flag changes. There is no `BudgetDO`: the budget
+  is a setting, checked against the modelled month (`worker/src/budget.ts`), and the cap is
+  enforced where AI, functions and sends start. No KV is used.
+- **Rule stages.** draft → shadow → live, plus paused. There is no separate canary stage. Shadow
+  covers it, and the monitors pause a live rule on spikes.
+- **Auth.** Sign-in uses DBA's OIDC flow with the instance host as the client id. People are
+  invited with single-use links, not by email address. A production instance can be claimed only
+  by `OWNER_DBA_ACCOUNT`. Online-versus-offline verification follows the vendored verifier's
+  status cache (`DBA_STATUS_TTL`).
+- **SubEtha.** Webhooks into cloudmail are verified with SubEtha's
+  `X-SubEtha-Signature: t=…,v1=HMAC-SHA256` scheme. Mailbox events can publish to a topic
+  (`settings.subetha.events_topic`).
+- **Providers.** Email has `cloudflare` and `capture` (local). AI has `workers`, `stub` and
+  `none`. SES and the DBA AI broker are not built.
+- **Search** is FTS5 plus operators. Search by meaning (Vectorize) is not built.
+
+### Not built or not yet verified
+
+- Not yet run against a real Cloudflare deployment or the live devicebasedauth.org issuer. The
+  tests use Miniflare, a stubbed issuer and stubbed providers, and the UI was checked in local
+  mode.
+
+- The *cloudmail endpoint* type and contract vectors on the SubEtha side (changes in the SubEtha
+  repository).
+- Playwright end-to-end tests (`e2e/`), and a `TASKS.md` list.
+- JMAP and hosted mode (open questions Q6 and Q8).
 
 ## 1. Goals
 
@@ -45,7 +77,8 @@ the people they add: a household, a small team, and their agents.
 
 Multi-tenant readiness is designed in, though not built:
 
-- Every row carries an `account_id`. A self-hosted instance has exactly one account.
+- A self-hosted instance has exactly one account. As built, tables carry no `account_id`; a
+  hosted mode would add it.
 - Provider code sits behind adapters (§12), so a hosted instance can swap or add backends.
 - Every operation that costs money already goes through internal meters (§9). A hosted mode
   would add tally reservations at the same points (PRINCIPLES §4.1.3). Self-hosted mode records
@@ -172,7 +205,8 @@ cost_snapshots(day, product, qty, cost_usd, source)             -- source: billa
 - **Sign-in.** The UI uses DBA's browser SDK or frame. It enrolls the browser as a device, and the
   device's credential lists cloudmail actions for this instance's audience (the configured host,
   never hard-coded, per PRINCIPLES §3.2). An account's first user becomes `owner`. Others are
-  invited by email address and claim the invite with a DBA credential.
+  invited with single-use links and claim them with a DBA credential. As built, a production
+  instance's first owner must be named in `OWNER_DBA_ACCOUNT`.
 - **Verification.** The Worker uses `@devicebasedauth/verify`
   (`createVerifier({ audience: env.PUBLIC_HOST })`). Reads verify **offline**, which is free.
   Sends, admin changes and function enablement verify **online**, for instant revocation and DBA

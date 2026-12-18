@@ -1,0 +1,85 @@
+# Security notes
+
+What cloudmail defends against, and how. Report problems privately to the repository owner, not
+in a public issue.
+
+## Who can do what
+
+- **People** sign in with devicebasedauth.org; there are no passwords. A new production instance
+  can be claimed only by the account named in `OWNER_DBA_ACCOUNT`. Everyone else joins through a
+  single-use invite.
+- **Roles.** Owner, admin and member. Members see only the mailboxes they belong to. Instance-wide
+  rules, the drop action, filters and limits are admin-only.
+- **Agents** are DBA credentials with narrow grants. They are held for approval on first contact
+  with a new recipient (configurable), and can never turn on a rule themselves. Every change is
+  in the audit log with its credential id.
+- **Browser sessions** are `HttpOnly`, `SameSite=Lax` cookies (and `Secure` over https). Changes made with a cookie also need
+  the `X-Requested-With: cloudmail` header, which other sites can't send. MCP refuses cross-origin
+  `Origin` headers.
+
+## Mail is hostile
+
+- **HTML** is sanitized on the server, then shown in an iframe with `sandbox` (no scripts, no
+  same-origin access, no forms) and a policy that loads nothing except inline styles and images
+  through the signed proxy. Plain text is always available.
+- **Remote images** are hidden until you ask. They are then fetched through
+  `/v1/image-proxy`, which:
+  - serves only URLs this instance signed;
+  - refuses private, loopback and link-local hosts on every redirect hop;
+  - refuses SVG and non-images;
+  - stops at 5 MB;
+  - sends no cookies or referrer.
+- **Attachments** download with `Content-Disposition: attachment`, `nosniff` and a sandbox
+  policy. HTML attachments are served as text. Mail carrying a blocked file type (configurable)
+  is quarantined: it goes to spam with a *Quarantine* label.
+- **Authentication results** (SPF, DKIM, DMARC) are shown on each message. Admins can reject DMARC
+  failures or label SPF failures.
+
+## Automation can't run away
+
+- **Rules and functions** return intents; the host applies them.
+  - Functions run in Worker Loader isolates with no network, no bindings, 50 ms of CPU and a 1 s
+    limit.
+  - Anything that leaves the account (forward, reply, webhook, SubEtha) must be confirmed by
+    typing the destination. A function may reach only the destinations listed in its manifest.
+- **Before going live**, a rule is reviewed (static checks and, optionally, AI with closed risk
+  categories), can be replayed against past mail (dry run), and can run in shadow mode.
+- **Once live**, it is paused automatically:
+  - on errors;
+  - on volume spikes;
+  - after too many sends to one target, or too many irreversible actions in an hour.
+  
+  Its changes can be undone for 7 days.
+- **Loop guards.** Forwards and replies carry `Auto-Submitted` and `X-Loop`. Auto-replies skip
+  lists, bulk mail, automated senders and your own domains, and reply to a sender at most once
+  every 4 days.
+- **Throttles** apply per credential, user, address, domain and instance. Senders with high
+  bounce or complaint rates are paused automatically. Suppressions follow Cloudflare's (hard
+  bounce 7 days, soft bounce 1 day, complaint permanent).
+
+## AI
+
+- Off until an admin turns each feature on.
+- Message text is fenced as untrusted data in prompts, model output is normalized to closed sets,
+  and nothing a model suggests is applied without a person's explicit action.
+- Usage is metered and stops at the budget.
+
+## Outbound requests
+
+- **Webhooks** must use https to a public host. They are signed (Standard Webhooks), are not
+  allowed to redirect, and go only to hooks whose creator can read the mailbox.
+- **SubEtha deliveries** to cloudmail must carry a valid `X-SubEtha-Signature` within the time
+  window. Replays are ignored.
+
+## Secrets
+
+`CF_API_TOKEN`, `SUBETHA_TOKEN` and `SUBETHA_WEBHOOK_SECRET` are Worker secrets. They never
+appear in URLs, logs, exports or API responses. Webhook signing secrets are shown once, when the
+webhook is created. Session and invite tokens are stored only as hashes.
+
+## Known limits
+
+- The budget follows cloudmail's cost model, not Cloudflare's bill. Set a Cloudflare billing
+  notification as well.
+- Sanitizing HTML is defense in depth, not a guarantee. The sandbox and the frame's policy are
+  what keep a missed case contained.

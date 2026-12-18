@@ -1,8 +1,27 @@
 # cloudmail
-Simple web based agent friendly email for Cloudflare domains
 
-Self-hosted on your own Cloudflare account: a Gmail-like web UI, user-defined rules and
-sandboxed functions with AI-assisted safety review, REST/MCP/WebMCP automation, admin and
-Cloudflare cost views, SubEtha interoperation, and auth by devicebasedauth.org.
+Simple web based agent friendly email for Cloudflare domains.
 
-Status: planning. See [PLAN.md](PLAN.md) for the design, phases and open questions.
+Self-hosted on your own Cloudflare account:
+
+- a Gmail-like web UI;
+- user-defined rules and sandboxed functions, with AI-assisted review, dry runs, shadow mode and
+  undo;
+- automation over REST, MCP and WebMCP, plus a CLI, all generated from one operation list;
+- admin views for domains, addresses, routing, filters, rates, throttles and an audit log, and for
+  Cloudflare costs with a budget;
+- SubEtha interoperation;
+- sign-in with devicebasedauth.org, so there are no passwords.
+
+```bash
+pnpm install
+pnpm dev      # local mode on http://localhost:8787: no accounts needed, sign in by name
+```
+
+- [docs/self-hosting.md](docs/self-hosting.md): deploy to your Cloudflare account.
+- [docs/api.md](docs/api.md): REST, MCP, WebMCP, CLI.
+- [docs/security.md](docs/security.md): the security model.
+- [PLAN.md](PLAN.md): the design, and where the build differs from it.
+- [AGENTS.md](AGENTS.md): working in this repository.
+
+MIT licensed.

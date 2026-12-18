@@ -14,9 +14,10 @@ worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mod
            src/send.ts, src/pipeline (filters, routing, rules, functions), src/ops (handlers by area),
            src/providers (Cloudflare API, DNS, email, AI: every vendor behind an adapter),
            src/durable (HubDO live events, LimiterDO throttles), migrations/ (D1), test/ (Miniflare)
-ui/        Preact + signals SPA, built into worker/public
+ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vite into worker/public;
+           public/_headers sets the app's CSP
 cli/       cloudmail CLI (generated from the operation list)
-docs/      self-hosting, admin, API/MCP, security
+docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
 ```
 
@@ -25,8 +26,10 @@ costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.g
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test          # spec vectors + worker tests (Miniflare, no Cloudflare account needed)
+pnpm test          # spec vectors, CLI, UI and worker tests (Miniflare, no Cloudflare account needed)
 pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (local mode)
+pnpm check         # cost-model drift + typecheck + tests, as CI runs them
+pnpm deploy        # build the UI and deploy env.production (docs/self-hosting.md)
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with
@@ -47,7 +50,11 @@ and read what would have been sent at `/dev/outbox`.
 - **Meter what costs money.** D1 rows are metered automatically by `Db`; add `svc.meter.add(...)`
   for R2, queues, Durable Objects, AI and sends, with product keys from `costs.yaml`.
 - **Vendored code** in `worker/src/vendor/devicebasedauth` is unmodified; see its README.
-- Tests sit in `worker/test` and `spec/test`; run `pnpm test` before every push.
+- **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
+  unchecked; private hosts are refused (`isPrivateHost`).
+- **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private
+  endpoints for the UI. After changing it, run `pnpm dev` and check the page in a browser.
+- Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.
 
 ## Ecosystem principles
 
