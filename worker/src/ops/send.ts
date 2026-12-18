@@ -165,7 +165,7 @@ export const sendHandlers: Handlers = {
 
   async decide_approval(ctx, input: { id: string; approve: boolean; note?: string }) {
     requireHuman(ctx, "Approving held actions");
-    const a = await ctx.db.first<{ id: string; user_id: string; kind: string; target_id: string; status: string; expires_at: number }>("SELECT id, user_id, kind, target_id, status, expires_at FROM approvals WHERE id = ?", input.id);
+    const a = await ctx.db.first<{ id: string; user_id: string; kind: string; target_id: string; status: string; expires_at: number; summary_json: string }>("SELECT id, user_id, kind, target_id, status, expires_at, summary_json FROM approvals WHERE id = ?", input.id);
     if (!a || a.user_id !== ctx.principal.userId) throw new ApiError("not_found", "no such approval");
     if (a.status !== "pending") throw new ApiError("conflict", `already ${a.status}`);
     if (a.expires_at < ctx.now) { await ctx.db.run("UPDATE approvals SET status = 'expired' WHERE id = ?", a.id); throw new ApiError("conflict", "it expired"); }
@@ -183,7 +183,7 @@ export const sendHandlers: Handlers = {
       }
     } else if (a.kind === "rule_enable" && input.approve) {
       const { applyRuleState } = await import("./rules.ts");
-      await applyRuleState(ctx, a.target_id, "live");
+      await applyRuleState(ctx, a.target_id, "live", parseJson<{ version?: number }>(a.summary_json, {}).version);
     }
     await audit(ctx, ctx.principal, input.approve ? "approval.approve" : "approval.deny", a.id, { kind: a.kind, target: a.target_id });
     return { ok: true, status: input.approve ? "approved" : "denied" };

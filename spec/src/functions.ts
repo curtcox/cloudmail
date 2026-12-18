@@ -12,6 +12,8 @@ export interface FunctionManifest {
   webhooks?: string[];
   /** SubEtha topics `subetha.publish` intents may use. */
   subetha_topics?: string[];
+  /** Whether `reply` intents are allowed (an auto-reply to the sender). */
+  reply?: boolean;
   /** Whether the message given to the function includes ai.category. */
   ai?: boolean;
 }

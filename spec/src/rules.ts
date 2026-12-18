@@ -344,3 +344,13 @@ export const RULE_SCHEMA = {
     },
   },
 } as const;
+
+/** A compact description of the rule language, for model prompts. */
+export function describeRuleSchemaForPrompt(): string {
+  return [
+    `A rule is {"name": string, "match": Matcher, "actions": Action[]}.`,
+    `Matcher is exactly one of: {"all": [Matcher]}, {"any": [Matcher]}, {"not": Matcher}, {"always": true}, {"from"|"from_name"|"to"|"cc"|"recipient"|"subject"|"body": StrMatch}, {"header": {"name": string, "match"?: StrMatch}}, {"attachment": {"has"?: boolean, "filename"?: StrMatch, "content_type"?: StrMatch}}, {"size": {"gt"?: bytes, "lt"?: bytes}}, {"auth": {"spf"|"dkim"|"dmarc": "pass"|"fail"|...}}, {"label": string}, {"known_contact": boolean}, {"ai": {"category": StrMatch}}.`,
+    `StrMatch is a string (contains, case-insensitive) or exactly one of {"equals"}, {"contains"}, {"starts_with"}, {"ends_with"}, {"regex", "flags"?}, {"in": [..]}, {"domain"}, {"domain_in": [..]}.`,
+    `Action is exactly one of: {"label": name}, {"remove_label": name}, {"archive": true}, {"star": true}, {"mark_read": true}, {"trash": true}, {"forward": email}, {"reply": {"text": string}}, {"webhook": {"url": https-url}}, {"subetha.publish": {"topic": string}}, {"stop": true}.`,
+  ].join(" ");
+}

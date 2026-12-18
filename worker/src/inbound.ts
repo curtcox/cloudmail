@@ -122,7 +122,7 @@ async function deliverToMailbox(svc: Svc, mailboxId: string, parsed: ParsedMail,
   }
   const known = await svc.db.first("SELECT 1 FROM contacts WHERE address = ?", parsed.from);
   const facts: MailFacts = factsOf(parsed, job.recipient, job.size, job.receivedAt, { labels: flags.labels, knownContact: !!known });
-  const result = await runAutomations(svc, { id: stored.id, threadId: stored.threadId, mailboxId, facts, parsed, recipient: job.recipient });
+  const result = await runAutomations(svc, { id: stored.id, threadId: stored.threadId, mailboxId, facts, parsed, recipient: job.recipient, rawKey: job.rawKey, size: job.size, receivedAt: job.receivedAt });
   notify(svc, { type: "message.received", mailbox: mailboxId, id: stored.id, thread_id: stored.threadId, archived: result.archived });
   await publishEvent(svc, { kind: "event", event: { type: "message.received", mailbox: mailboxId, message_id: stored.id, thread_id: stored.threadId, from: parsed.from, subject: parsed.subject.slice(0, 200) } });
   return { mailboxId, stored };

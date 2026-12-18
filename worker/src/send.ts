@@ -158,7 +158,11 @@ export async function processOutbound(svc: Svc, job: OutboundJob, msg?: { retry(
   const headers: Record<string, string> = { "Message-ID": `<${m.message_id_hdr}>` };
   if (m.in_reply_to_hdr) headers["In-Reply-To"] = `<${m.in_reply_to_hdr}>`;
   if (m.references_hdr) headers["References"] = m.references_hdr.split(" ").map((r) => `<${r}>`).join(" ");
-  if (ob.origin === "rule") { headers["Auto-Submitted"] = "auto-replied"; headers["X-Loop"] = ob.from_addr; }
+  // Loop-guard headers written at compose time travel with the structured send too.
+  for (const line of raw.slice(0, raw.search(/\r?\n\r?\n/)).split(/\r?\n/)) {
+    const mm = /^(X-Loop|Auto-Submitted):\s*(.+)$/i.exec(line);
+    if (mm) headers[mm[1]!] = mm[2]!.trim();
+  }
   const provider = emailProvider(svc.env);
   const to = parseJson<string[]>(m.to_json, []), cc = parseJson<string[]>(m.cc_json, []), bcc = parseJson<string[]>(m.bcc_json, []);
   const result = await provider.send({ from: { address: ob.from_addr, name: m.from_name }, to, cc, bcc, replyTo: m.reply_to || undefined, subject: m.subject, text: body.text, html: body.html, headers, attachments, raw, outboxId: ob.id });
