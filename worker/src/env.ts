@@ -23,6 +23,8 @@ export interface Env {
   /** Test/local only: JSON JWKS standing in for the issuer's keys. */
   DBA_JWKS?: string;
   DBA_STATUS_TTL?: string;
+  /** The devicebasedauth.org account allowed to claim a new instance as its owner (required in production). */
+  OWNER_DBA_ACCOUNT?: string;
   CF_ACCOUNT_ID?: string;
   /** Secret: Cloudflare API token (Email Routing edit, DNS read, Billing read, Analytics read). */
   CF_API_TOKEN?: string;

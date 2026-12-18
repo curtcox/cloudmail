@@ -9,8 +9,24 @@ import { hubStub } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
 import { handleEmail } from "./inbound.ts";
 import { isPrivateHost, verifyProxy } from "./mail/html.ts";
+import { providerFetch } from "./providers/http.ts";
 import type { OpCtx } from "./ops/types.ts";
 import { instanceSecret } from "./secrets.ts";
+
+const IMAGE_MAX = 5_000_000;
+
+/** Pass at most `max` bytes through, then end the stream (and cancel the source). */
+export function capBytes(max: number): TransformStream<Uint8Array, Uint8Array> {
+  let seen = 0;
+  return new TransformStream({
+    transform(chunk, controller) {
+      const room = max - seen;
+      seen += chunk.byteLength;
+      if (room > 0) controller.enqueue(chunk.byteLength > room ? chunk.subarray(0, room) : chunk);
+      if (seen >= max) controller.terminate();
+    },
+  });
+}
 
 export function registerExtraRoutes(app: Hono<AppEnv>) {
   // SubEtha webhook deliveries (PLAN §11): signed with the endpoint's secret, no user credential.
@@ -50,13 +66,20 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
     if (!(await verifyProxy(await instanceSecret(svc), u, s))) return c.text("bad signature", 403);
     let url: URL;
     try { url = new URL(u); } catch { return c.text("bad url", 400); }
-    if (!["http:", "https:"].includes(url.protocol) || isPrivateHost(url.hostname)) return c.text("refused", 403);
-    const r = await fetch(url, { headers: { "user-agent": "cloudmail-image-proxy/1", accept: "image/*" }, redirect: "follow", signal: AbortSignal.timeout(8000) }).catch(() => null);
+    // Follow redirects by hand so every hop gets the same checks (a public host could redirect inward).
+    let r: Response | null = null;
+    for (let hop = 0; hop < 4; hop++) {
+      if (!["http:", "https:"].includes(url.protocol) || isPrivateHost(url.hostname) || url.username || url.password) return c.text("refused", 403);
+      r = await providerFetch(url.toString(), { headers: { "user-agent": "cloudmail-image-proxy/1", accept: "image/*" }, redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const loc = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!loc) break;
+      try { url = new URL(loc, url); } catch { return c.text("bad redirect", 502); }
+      r = null;
+    }
     const type = r?.headers.get("content-type") ?? "";
-    if (!r?.ok || !type.startsWith("image/") || type.includes("svg")) return c.text("not an image", 502);
-    const len = Number(r.headers.get("content-length") ?? 0);
-    if (len > 5_000_000) return c.text("too large", 413);
-    return new Response(r.body, { headers: { "content-type": type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
+    if (!r?.ok || !r.body || !type.startsWith("image/") || type.includes("svg")) return c.text("not an image", 502);
+    if (Number(r.headers.get("content-length") ?? 0) > IMAGE_MAX) return c.text("too large", 413);
+    return new Response(r.body.pipeThrough(capBytes(IMAGE_MAX)), { headers: { "content-type": type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
   });
 
   // Local mode: inject a message as if Email Routing delivered it.

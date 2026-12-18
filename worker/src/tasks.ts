@@ -33,7 +33,8 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       let ok = false;
       let status = 0;
       try {
-        const r = await providerFetch(url.toString(), { method: "POST", headers, body: job.body, signal: AbortSignal.timeout(10_000) });
+        // Redirects are not followed: the destination was checked, and a hop could point anywhere.
+        const r = await providerFetch(url.toString(), { method: "POST", headers, body: job.body, redirect: "manual", signal: AbortSignal.timeout(10_000) });
         status = r.status;
         ok = r.ok;
       } catch (e) { status = 0; console.warn("webhook failed", url.host, (e as Error).message); }

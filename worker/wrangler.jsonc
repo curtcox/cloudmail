@@ -54,6 +54,7 @@
         "EMAIL_PROVIDER": "cloudflare",
         "AI_PROVIDER": "workers",
         "DBA_ISSUER": "https://devicebasedauth.org",
+        "OWNER_DBA_ACCOUNT": "",
         "CF_ACCOUNT_ID": "REPLACE_WITH_ACCOUNT_ID"
       },
       "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "HubDO" }, { "name": "LIMITER", "class_name": "LimiterDO" }] },
