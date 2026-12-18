@@ -1,6 +1,6 @@
 # Changelog
 
-Each version lists the D1 migrations it adds. `pnpm run deploy` applies them before the new
+Each version lists the D1 migrations it adds, and the gateway contract it serves when that changes. `pnpm run deploy` applies them before the new
 Worker goes live; they only add tables and columns, so the previous version keeps working while
 they run. To review an upgrade, read this file and `git log <old>..<new>`; to pin a version,
 deploy from its tag (`v<version>`).
@@ -13,6 +13,8 @@ instance files and release builds, capture instances, operation scopes, tighten-
 the event sink, card-number redaction, fronted mode (a `Front` entrypoint for gateways),
 `@cloudmail/spec` as an installable package attached to each release, and the embeddable UI
 (`mount(element, { transport, basePath })`).
+
+Gateway contract: 1.0. `/health` and `Front.health()` report it as `contract`.
 
 Migrations:
 

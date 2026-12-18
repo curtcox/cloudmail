@@ -221,7 +221,24 @@ locally. The binding's methods, if you call it directly:
 | `events(mailbox, principal)` | a mailbox's live events as Server-Sent Events |
 | `image(url, signature)` | the signed image-proxy URLs in `get_message_html` |
 | `request(request, principal)` | the REST surface (`/v1/…`), e.g. for an embedded UI |
-| `health()` | version and mode |
+| `health()` | `{ ok, version, mode, contract }`, as `/health` reports |
+
+**Contract versions.** `/health` and `health()` report `contract`, the gateway contract this
+instance serves (`GATEWAY_CONTRACT` in the package), as `MAJOR.MINOR`. The minor goes up when
+operations or optional fields are only added. The major goes up when something a gateway relies
+on is removed, renamed, newly required or changed in meaning. cloudmail doesn't refuse a gateway
+built for another contract. The gateway can check this itself, for example when it starts or
+in its own health check:
+
+```ts
+import { contractSatisfies, GATEWAY_CONTRACT } from "@cloudmail/spec";
+
+const h = await env.CLOUDMAIL.health();
+if (!contractSatisfies(h.contract, GATEWAY_CONTRACT)) throw new Error(`cloudmail serves contract ${h.contract}; this gateway was built for ${GATEWAY_CONTRACT}`);
+```
+
+`spec/vectors/contract.json` lists what each contract covers: the `Front` methods, the assertion's
+fields, and each operation's method, path, scope and input fields.
 
 The first call with the `FRONTED_OWNER` subject makes that person
 the owner; add others with `add_user`. Read *Fronted mode: what Front trusts* in

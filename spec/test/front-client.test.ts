@@ -13,7 +13,7 @@ function fakeBinding(calls: unknown[][]): FrontBinding {
     async events() { return new Response("data: {}\n\n", { headers: { "content-type": "text/event-stream" } }); },
     async image() { return new Response("img"); },
     async request(r) { return new Response(new URL(r.url).pathname); },
-    async health() { return { ok: true, version: "0.1.0", mode: "fronted" }; },
+    async health() { return { ok: true, version: "0.1.0", mode: "fronted", contract: "1.0" }; },
   };
 }
 

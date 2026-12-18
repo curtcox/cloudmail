@@ -3,7 +3,7 @@
 // operations and throttles.
 import { createExecutionContext, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { PrincipalAssertion } from "@cloudmail/spec";
+import { contractSurface, GATEWAY_CONTRACT, SPEC_VERSION, type PrincipalAssertion } from "@cloudmail/spec";
 import { Front } from "../src/front.ts";
 import worker from "../src/index.ts";
 import { eml, svc } from "./helpers.ts";
@@ -113,9 +113,17 @@ describe("fronted mode", () => {
   it("serves only /health over fetch, and Front only when fronted", async () => {
     const ctx = createExecutionContext();
     const health = await worker.fetch(new Request("https://x.example.com/health"), frontedEnv, ctx);
-    expect(await health.json()).toMatchObject({ ok: true, mode: "fronted" });
+    expect(await health.json()).toEqual({ ok: true, version: SPEC_VERSION, mode: "fronted", contract: GATEWAY_CONTRACT });
     for (const path of ["/v1/me", "/mcp", "/auth/config", "/"]) expect((await worker.fetch(new Request(`https://x.example.com${path}`, { headers: { authorization: "LocalDev alice" } }), frontedEnv, ctx)).status).toBe(404);
     expect(await front(env as never).call("whoami", {}, person())).toMatchObject({ ok: false, error: { code: "not_configured" } });
-    expect(await front().health()).toMatchObject({ ok: true, mode: "fronted" });
+    expect(await front().health()).toEqual({ ok: true, version: SPEC_VERSION, mode: "fronted", contract: GATEWAY_CONTRACT });
+  });
+
+  it("reports the gateway contract in standalone mode too, and Front has the contract's methods", async () => {
+    const health = await worker.fetch(new Request("https://x.example.com/health"), env as never, createExecutionContext());
+    expect(await health.json()).toEqual({ ok: true, version: SPEC_VERSION, mode: "standalone", contract: GATEWAY_CONTRACT });
+    expect(await front(env as never).health()).toMatchObject({ mode: "standalone", contract: GATEWAY_CONTRACT });
+    const methods = Object.getOwnPropertyNames(Front.prototype).filter((m) => m !== "constructor").sort();
+    expect(methods).toEqual(contractSurface().front);
   });
 });

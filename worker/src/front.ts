@@ -2,13 +2,14 @@
 // service binding. Every call carries the gateway's principal assertion (spec/src/front.ts);
 // cloudmail turns it into a principal and runs the operation as it would for its own callers.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { OPERATION_BY_NAME, SPEC_VERSION, type FrontBinding, type FrontResult, type PrincipalAssertion } from "@cloudmail/spec";
+import { OPERATION_BY_NAME, type FrontBinding, type FrontResult, type Health, type PrincipalAssertion } from "@cloudmail/spec";
 import { mailboxesFor } from "./access.ts";
 import { createApp, runOperation } from "./app.ts";
 import { isFronted, principalFromAssertion } from "./auth/fronted.ts";
 import { makeSvc, type Svc } from "./db.ts";
 import { hubStub } from "./durable/hub.ts";
 import type { Env } from "./env.ts";
+import { health } from "./health.ts";
 import { ApiError, toApiError } from "./errors.ts";
 import type { OpCtx } from "./ops/types.ts";
 import { imageProxy } from "./routes.ts";
@@ -19,7 +20,7 @@ const errorBody = (e: unknown) => { const err = toApiError(e); return { status: 
 const errorResponse = (e: unknown) => { const { status, error } = errorBody(e); return new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } }); };
 
 export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
-  private async with<T>(fn: (svc: Svc) => Promise<T>): Promise<T> {
+  async #with<T>(fn: (svc: Svc) => Promise<T>): Promise<T> {
     const svc = makeSvc(this.env, (p) => this.ctx.waitUntil(p));
     svc.meter.add("workers.requests", 1);
     try {
@@ -30,7 +31,7 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
     }
   }
 
-  private operation(name: string) {
+  #operation(name: string) {
     const op = OPERATION_BY_NAME.get(name);
     if (!op) throw new ApiError("not_found", `no operation ${name}; see @cloudmail/spec OPERATIONS`);
     return op;
@@ -39,8 +40,8 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
   /** Run any JSON operation. Errors come back as values, typed by spec/errors.json. */
   async call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts: { idempotencyKey?: string } = {}): Promise<FrontResult<T>> {
     try {
-      return await this.with(async (svc) => {
-        const op = this.operation(operation);
+      return await this.#with(async (svc) => {
+        const op = this.#operation(operation);
         if (op.restOnly) throw new ApiError("bad_request", `${operation} is not JSON; use stream()`);
         const p = await principalFromAssertion(svc, principal);
         const result = await runOperation(svc, p, op, { ...input }, { req: null, via: "front", coerce: false, idempotencyKey: opts.idempotencyKey ?? null });
@@ -54,8 +55,8 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
   /** Run an operation whose result is a stream (raw MIME, attachments, sanitized HTML, mbox). */
   async stream(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion): Promise<Response> {
     try {
-      return await this.with(async (svc) => {
-        const op = this.operation(operation);
+      return await this.#with(async (svc) => {
+        const op = this.#operation(operation);
         const p = await principalFromAssertion(svc, principal);
         const result = await runOperation(svc, p, op, { ...input }, { req: null, via: "front", coerce: false });
         return result instanceof Response ? result : Response.json(result, { headers: { "cache-control": "no-store" } });
@@ -68,7 +69,7 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
   /** A mailbox's live events as Server-Sent Events (the first readable mailbox if none is named). */
   async events(mailbox: string | null, principal: PrincipalAssertion): Promise<Response> {
     try {
-      return await this.with(async (svc) => {
+      return await this.#with(async (svc) => {
         const p = await principalFromAssertion(svc, principal);
         const mbs = await mailboxesFor({ ...svc, principal: p } as OpCtx, "mail:read");
         const id = mailbox ?? mbs[0]?.id;
@@ -82,13 +83,13 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
 
   /** A signed image-proxy fetch, for the URLs get_message_html writes into its HTML. */
   async image(url: string, signature: string): Promise<Response> {
-    try { return await this.with((svc) => imageProxy(svc, url, signature)); } catch (e) { return errorResponse(e); }
+    try { return await this.#with((svc) => imageProxy(svc, url, signature)); } catch (e) { return errorResponse(e); }
   }
 
   /** The REST surface (/v1/…) for an asserted principal: what an embedded UI's transport calls. */
   async request(request: Request, principal: PrincipalAssertion): Promise<Response> {
     try {
-      return await this.with(async (svc) => {
+      return await this.#with(async (svc) => {
         if (!new URL(request.url).pathname.startsWith("/v1/")) throw new ApiError("not_found", "Front.request serves /v1/ only");
         const p = await principalFromAssertion(svc, principal);
         return app.fetch(request, { ...this.env, FRONT_PRINCIPAL: p }, this.ctx);
@@ -98,7 +99,7 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
     }
   }
 
-  async health() {
-    return { ok: true, version: SPEC_VERSION, mode: isFronted(this.env) ? "fronted" as const : "standalone" as const };
+  async health(): Promise<Health> {
+    return health(this.env);
   }
 }

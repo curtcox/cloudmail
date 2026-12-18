@@ -8,6 +8,60 @@ import { CloudmailError } from "./client.ts";
 import { OPERATION_BY_NAME, scopesFor } from "./operations.ts";
 import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
 
+/**
+ * The gateway contract (PLAN Q9), as MAJOR.MINOR: what a gateway built against @cloudmail/spec
+ * relies on. That is the Front methods, the principal assertion and the operation list. The minor
+ * goes up when something is only added (an operation, an optional field). The major goes up when a
+ * gateway built for the old contract could break: something removed, renamed, newly required, or
+ * changed in meaning. /health and Front.health() report it. cloudmail doesn't refuse a gateway built
+ * for another contract; the gateway decides (see contractSatisfies). spec/vectors/contract.json
+ * records what each version covers, and a test fails when it changes without a new version.
+ */
+export const GATEWAY_CONTRACT = "1.0";
+
+/** What /health and Front.health() report. */
+export interface Health {
+  ok: boolean;
+  /** The cloudmail release. */
+  version: string;
+  mode: "fronted" | "standalone";
+  /** The gateway contract this instance serves (GATEWAY_CONTRACT). */
+  contract: string;
+}
+
+/**
+ * Whether an instance serving contract `instance` can serve a gateway built for contract
+ * `gateway`: the same major, and at least the gateway's minor.
+ */
+export function contractSatisfies(instance: string, gateway: string): boolean {
+  const parse = (v: string) => { const m = /^(\d+)\.(\d+)$/.exec(v.trim()); return m ? [Number(m[1]), Number(m[2])] as const : null; };
+  const i = parse(instance), g = parse(gateway);
+  return !!i && !!g && i[0] === g[0] && i[1] >= g[1];
+}
+
+/**
+ * What the gateway contract covers, for spec/vectors/contract.json: the Front methods, the
+ * principal assertion's fields, and each operation's method, path, scope and input fields
+ * (required ones marked with !). A change here needs a new GATEWAY_CONTRACT.
+ */
+export function contractSurface(): { front: string[]; assertion: string[]; operations: Record<string, string> } {
+  const fields = (schema: JsonSchema | undefined): string => {
+    const props = Object.keys((schema?.properties as Record<string, unknown> | undefined) ?? {}).sort();
+    const required = new Set((schema?.required as string[] | undefined) ?? []);
+    return props.map((p) => (required.has(p) ? `${p}!` : p)).join(",");
+  };
+  const operations: Record<string, string> = {};
+  for (const name of [...OPERATION_BY_NAME.keys()].sort()) {
+    const op = OPERATION_BY_NAME.get(name)!;
+    operations[name] = `${op.method} ${op.path} ${op.scope} (${fields(op.input)})`;
+  }
+  return {
+    front: ["call", "events", "health", "image", "request", "stream"],
+    assertion: fields(PRINCIPAL_ASSERTION_SCHEMA).split(","),
+    operations,
+  };
+}
+
 /** Who the gateway says is calling. */
 export interface PrincipalAssertion {
   /** The gateway's stable id for the person, such as a devicebasedauth.org account. */
@@ -88,7 +142,7 @@ export type FrontResult<T = unknown> =
  * - `events`: a mailbox's live events as Server-Sent Events.
  * - `image`: a signed image-proxy fetch (the URLs `get_message_html` puts in its HTML).
  * - `request`: the REST surface (/v1/…) for an asserted principal, for an embedded UI.
- * - `health`: what /health reports.
+ * - `health`: what /health reports, including the gateway contract.
  */
 export interface FrontBinding {
   call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts?: { idempotencyKey?: string }): Promise<FrontResult<T>>;
@@ -96,7 +150,7 @@ export interface FrontBinding {
   events(mailbox: string | null, principal: PrincipalAssertion): Promise<Response>;
   image(url: string, signature: string): Promise<Response>;
   request(request: Request, principal: PrincipalAssertion): Promise<Response>;
-  health(): Promise<{ ok: boolean; version: string; mode: "fronted" | "standalone" }>;
+  health(): Promise<Health>;
 }
 
 export interface FrontClientOptions {

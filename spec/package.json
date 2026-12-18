@@ -13,7 +13,8 @@
     "typecheck": "tsc -p .",
     "schemas": "node --experimental-strip-types --no-warnings scripts/schemas.ts",
     "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
-    "package": "pnpm run build && pnpm pack --pack-destination ../build"
+    "package": "pnpm run build && pnpm pack --pack-destination ../build",
+    "contract": "node --experimental-strip-types --no-warnings scripts/contract.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

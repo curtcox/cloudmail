@@ -76,6 +76,10 @@ and read what would have been sent at `/dev/outbox`.
   changing it, run `pnpm dev` and check the page in a browser (and `ui/embed-demo/` for the
   embedded UI).
 - Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.
+- **The gateway contract** (`GATEWAY_CONTRACT` in `spec/src/front.ts`) covers the Front methods,
+  the principal assertion and every operation's method, path, scope and input fields. When
+  `spec/test/contract.test.ts` fails, raise the minor for additions and the major for anything
+  else, add a CHANGELOG line, and run `pnpm --filter @cloudmail/spec run contract`.
 - **Migrations** are new files in `worker/migrations/` that only add tables and columns; list
   each under the unreleased version in `CHANGELOG.md` (a test checks).
 - **Releases** are the owner's call: bump the version in every `package.json` and

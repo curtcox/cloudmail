@@ -655,6 +655,8 @@ Phases 4 and 6 can run alongside 3 and 5 once phase 2 is done.
 - **Q9. Gateway contract versions.** A fronted instance and its gateway share the principal
   assertion and the operation list. The gateway pins a cloudmail version. Should `/health` and
   `Front` also report a contract version, and refuse a gateway built for another one?
+  *Decided (2026-12-18):* report it (`contract`, MAJOR.MINOR, from `GATEWAY_CONTRACT` in the
+  spec), and leave refusing to the gateway (`contractSatisfies`). cloudmail refuses nothing.
 
 ## 15. References
 

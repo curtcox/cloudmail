@@ -8,6 +8,7 @@ import { authenticate } from "./auth/session.ts";
 import { makeSvc, type Svc } from "./db.ts";
 import type { Env } from "./env.ts";
 import { ApiError, toApiError } from "./errors.ts";
+import { health } from "./health.ts";
 import { handlerFor } from "./ops/index.ts";
 import type { OpCtx } from "./ops/types.ts";
 import { registerMcp } from "./mcp.ts";
@@ -78,7 +79,7 @@ export function createApp() {
     c.res.headers.set("referrer-policy", "no-referrer");
   });
 
-  app.get("/health", (c) => c.json({ ok: true, version: SPEC_VERSION, mode: c.env.AUTH_MODE === "fronted" ? "fronted" : "standalone" }));
+  app.get("/health", (c) => c.json(health(c.env)));
   app.get("/v1/openapi.json", (c) => c.json(openApi({ serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
   app.get("/v1/schemas/rule.json", (c) => c.json(RULE_SCHEMA));
 
