@@ -26,6 +26,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @cloudmail/ui build
       - run: pnpm test
+      - name: The spec package installs and typechecks outside the workspace
+        run: spec/scripts/check-package.sh "$RUNNER_TEMP/spec-consumer"
       - name: Release build of the example instance is reproducible
         run: |
           pnpm run build --instance examples/instance.example.json --env production --out "$RUNNER_TEMP/b1"

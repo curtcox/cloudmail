@@ -186,14 +186,33 @@ Bind it from the gateway's Wrangler config:
 "services": [{ "binding": "CLOUDMAIL", "service": "cloudmail", "entrypoint": "Front" }]
 ```
 
-and call it with a principal assertion for each request (`FrontBinding` and
-`PrincipalAssertion` in `@cloudmail/spec`):
+and install the contract at the version you deploy. Each release has the `@cloudmail/spec`
+tarball attached; it has no dependencies and doesn't need the rest of this repository:
+
+```sh
+npm install https://github.com/<owner>/cloudmail/releases/download/v0.1.0/cloudmail-spec-0.1.0.tgz
+```
+
+(From a checkout, `pnpm --filter @cloudmail/spec run package` writes the same tarball to `build/`.)
+It exports the operation list with each operation's input schema (`OPERATIONS`,
+`OPERATION_BY_NAME`), `scopesFor`, the `PrincipalAssertion` and `FrontBinding` types, the error
+codes, and `createFrontClient`, which calls the binding for one principal and throws
+`CloudmailError` the way the HTTP client does:
 
 ```ts
-const who = { subject: user.id, display_name: user.name, agent: false, scopes: ["mail:read", "mail:organize"], request_id: requestId };
-const r = await env.CLOUDMAIL.call("list_threads", { q: "is:unread" }, who);
-if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
+import { createFrontClient, type PrincipalAssertion } from "@cloudmail/spec";
+
+const who: PrincipalAssertion = {
+  subject: user.id, display_name: user.name, agent: false,
+  scopes: ["cloudmail:mail:read", "cloudmail:mail:organize"], request_id: requestId,
+};
+const mail = createFrontClient(env.CLOUDMAIL, who);
+const { threads } = await mail.call("list_threads", { q: "is:unread" });
 ```
+
+`scopesFor(operation, input)` lists every scope a call can need, so the gateway can require its
+own, stronger check first; `createFrontClient(binding, who, { precheck: true })` does that check
+locally. The binding's methods, if you call it directly:
 
 | Method | For |
 |---|---|
@@ -204,8 +223,7 @@ if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
 | `request(request, principal)` | the REST surface (`/v1/…`), e.g. for an embedded UI |
 | `health()` | version and mode |
 
-`scopesFor(operation, input)` tells the gateway every scope a call can need, so it can require
-its own, stronger check first. The first call with the `FRONTED_OWNER` subject makes that person
+The first call with the `FRONTED_OWNER` subject makes that person
 the owner; add others with `add_user`. Read *Fronted mode: what Front trusts* in
 [security.md](security.md) before you deploy.
 

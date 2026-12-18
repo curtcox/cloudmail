@@ -11,10 +11,31 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "schemas": "node --experimental-strip-types --no-warnings scripts/schemas.ts"
+    "schemas": "node --experimental-strip-types --no-warnings scripts/schemas.ts",
+    "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
+    "package": "pnpm run build && pnpm pack --pack-destination ../build"
   },
   "devDependencies": {
     "typescript": "5.9.3",
     "vitest": "4.1.12"
-  }
+  },
+  "description": "The cloudmail contract: operations, schemas, scopes, errors, the Front principal assertion and clients.",
+  "files": [
+    "dist",
+    "instance.schema.json",
+    "vectors",
+    "README.md"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/src/index.d.ts",
+        "default": "./dist/src/index.js"
+      },
+      "./errors.json": "./dist/errors.json",
+      "./instance.schema.json": "./instance.schema.json"
+    },
+    "types": "./dist/src/index.d.ts"
+  },
+  "license": "MIT"
 }

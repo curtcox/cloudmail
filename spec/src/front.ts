@@ -4,6 +4,8 @@
 // applies to its own principals: role, mailbox membership, agent holds, person-only operations,
 // intent policy, throttles and the budget.
 import { satisfiedBy, SCOPES, type Role, type Scope } from "./actions.ts";
+import { CloudmailError } from "./client.ts";
+import { OPERATION_BY_NAME, scopesFor } from "./operations.ts";
 import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
 
 /** Who the gateway says is calling. */
@@ -89,12 +91,71 @@ export type FrontResult<T = unknown> =
  * - `health`: what /health reports.
  */
 export interface FrontBinding {
-  call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion): Promise<FrontResult<T>>;
+  call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts?: { idempotencyKey?: string }): Promise<FrontResult<T>>;
   stream(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion): Promise<Response>;
   events(mailbox: string | null, principal: PrincipalAssertion): Promise<Response>;
   image(url: string, signature: string): Promise<Response>;
   request(request: Request, principal: PrincipalAssertion): Promise<Response>;
   health(): Promise<{ ok: boolean; version: string; mode: "fronted" | "standalone" }>;
 }
+
+export interface FrontClientOptions {
+  /**
+   * Check `scopesFor(operation, input)` against the asserted scopes before calling, and refuse
+   * locally when one is missing: a gateway's own, stronger check. Off by default, since cloudmail
+   * checks anyway.
+   */
+  precheck?: boolean;
+}
+
+async function errorFrom(res: Response): Promise<CloudmailError> {
+  let body: { error?: { code?: string; message?: string } } = {};
+  try { body = (await res.json()) as typeof body; } catch { /* not JSON */ }
+  return new CloudmailError(res.status, body);
+}
+
+/**
+ * A client for a fronted instance through its service binding, acting for one principal.
+ * Errors are thrown as CloudmailError, as the HTTP client does.
+ *
+ *   const mail = createFrontClient(env.CLOUDMAIL, { subject, agent: false, scopes: ["mail:read"] });
+ *   const { threads } = await mail.call("list_threads", { q: "is:unread" });
+ */
+export function createFrontClient(binding: FrontBinding, principal: PrincipalAssertion, opts: FrontClientOptions = {}) {
+  const precheck = (operation: string, input: Record<string, unknown>) => {
+    if (!opts.precheck) return;
+    if (!OPERATION_BY_NAME.has(operation)) throw new CloudmailError(404, { error: { code: "not_found", message: `no operation ${operation}` } });
+    const asserted = new Set(assertedScopes(principal));
+    const missing = scopesFor(operation, input).filter((sc) => !satisfiedBy(sc).some((x) => asserted.has(x)));
+    if (missing.length) throw new CloudmailError(403, { error: { code: "forbidden", message: `${operation} needs ${missing.map((m) => `cloudmail:${m}`).join(", ")}`, reason: "missing_scope", scopes: missing } });
+  };
+  return {
+    principal,
+    /** The same client acting for someone else. */
+    as: (other: PrincipalAssertion) => createFrontClient(binding, other, opts),
+    async call<T = any>(operation: string, input: Record<string, unknown> = {}, extra: { idempotencyKey?: string } = {}): Promise<T> {
+      precheck(operation, input);
+      const r = await binding.call<T>(operation, input, principal, extra);
+      if (!r.ok) throw new CloudmailError(r.status, { error: r.error });
+      return r.result;
+    },
+    async stream(operation: string, input: Record<string, unknown> = {}): Promise<Response> {
+      precheck(operation, input);
+      const res = await binding.stream(operation, input, principal);
+      if (!res.ok) throw await errorFrom(res);
+      return res;
+    },
+    async events(mailbox: string | null = null): Promise<Response> {
+      const res = await binding.events(mailbox, principal);
+      if (!res.ok) throw await errorFrom(res);
+      return res;
+    },
+    image: (url: string, signature: string) => binding.image(url, signature),
+    request: (request: Request) => binding.request(request, principal),
+    health: () => binding.health(),
+  };
+}
+
+export type FrontClient = ReturnType<typeof createFrontClient>;
 
 export type { Role };

@@ -93,7 +93,9 @@ describe("fronted mode", () => {
 
     const ev = await f.events(mailbox, person());
     expect(ev.headers.get("content-type")).toBe("text/event-stream");
-    await ev.body?.cancel();
+    const reader = ev.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(": connected");
+    await reader.cancel().catch(() => undefined);
     expect((await f.events("mb_nope", person())).status).toBe(404);
   });
 

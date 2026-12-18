@@ -9,7 +9,9 @@ operation list, and auth by devicebasedauth.org (DBA). The design is in [PLAN.md
 
 ```
 spec/      @cloudmail/spec: operations (one list → REST, MCP, WebMCP, CLI, OpenAPI), rule language,
-           search parser, function contract, errors.json, vectors/ (conformance)
+           search parser, function contract, errors.json, vectors/ (conformance), front.ts (fronted
+           mode's principal assertion and createFrontClient). Workspace packages import src/;
+           `pnpm run package` builds dist/ and the tarball a release attaches
 worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mode), src/inbound.ts,
            src/send.ts, src/pipeline (filters, routing, rules, functions), src/ops (handlers by area),
            src/providers (Cloudflare API, DNS, email, AI: every vendor behind an adapter),
@@ -35,6 +37,7 @@ pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (l
 pnpm check         # cost-model drift + typecheck + tests, as CI runs them
 pnpm run build --instance <file> --env <name> --out <dir>   # reproducible release build
 pnpm run deploy --instance <file> --env <name>   # build, migrate, deploy (docs/self-hosting.md)
+spec/scripts/check-package.sh   # pack @cloudmail/spec, install it in an empty project, typecheck
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with
