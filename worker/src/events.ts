@@ -4,7 +4,8 @@ import type { Svc } from "./db.ts";
 import type { TaskJob } from "./env.ts";
 import { runTask } from "./tasks.ts";
 import { getSettings } from "./settings.ts";
-import { parseJson } from "./util.ts";
+import { toSink } from "./sink.ts";
+import { newId, parseJson } from "./util.ts";
 
 export type PublishItem =
   | { kind: "webhook"; url: string; body: string; ruleId?: string; intentId?: string }
@@ -20,6 +21,8 @@ export async function enqueueTask(svc: Svc, job: TaskJob) {
 export async function publishEvent(svc: Svc, item: PublishItem) {
   if (item.kind === "webhook") return enqueueTask(svc, { kind: "webhook", url: item.url, body: item.body, ruleId: item.ruleId, intentId: item.intentId });
   if (item.kind === "subetha") return enqueueTask(svc, { kind: "subetha", topic: item.topic, title: item.title, message: item.message, priority: item.priority, click: item.click, intentId: item.intentId });
+  const { type, mailbox: mb, ...data } = item.event;
+  await toSink(svc, [{ id: newId("ev"), kind: "event", at: svc.now, type, mailbox: typeof mb === "string" ? mb : null, data }]);
   const hooks = await svc.db.all<{ id: string; url: string; events_json: string; mailbox_id: string | null; secret: string; created_by: string; role: string | null }>("SELECT w.id, w.url, w.events_json, w.mailbox_id, w.secret, w.created_by, u.role FROM webhooks w LEFT JOIN users u ON u.id = w.created_by WHERE w.failures < 50");
   const body = JSON.stringify({ ...item.event, at: svc.now });
   const mailbox = typeof item.event.mailbox === "string" ? item.event.mailbox : null;

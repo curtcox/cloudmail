@@ -39,7 +39,7 @@ PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
   PLAN §5.1. AUTH_MODE=fronted. call(operation, input, principal) plus streaming calls. fetch() serves /health only; OIDC, sessions, invites, /v1, /mcp and /auth are off; FRONTED_OWNER becomes the owner on its first call. spec/src/front.ts gets vectors. Add a docs/security.md section on what binding Front trusts, and a self-hosting section on running behind a gateway.
 - [ ] Gateway contract versions: should /health and Front report one, and refuse a mismatched gateway? ^gateway-contract who:curt needs:decide after:fronted-mode
   PLAN Q9.
-- [ ] Event sink: audit entries and mailbox events to an operator-bound service binding or queue ^event-sink who:claude needs:ts
+- [x] Event sink: audit entries and mailbox events to an operator-bound service binding or queue ^event-sink who:claude needs:ts done:2026-12-18
   PLAN §5.1. Delivered at least once, with ids for deduplication and no message bodies. Works in standalone mode too.
 - [ ] Embeddable UI: base path, injected transport, everything loaded through it ^ui-embed who:claude needs:ts after:fronted-mode
   PLAN §5.1. mount(element, { transport, basePath }); no sign-in screen in fronted mode; images, attachments and live events go through the transport as blobs and fetch-read streams. Document the host page's CSP. Check it in a browser.

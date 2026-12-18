@@ -42,6 +42,17 @@ describe("instance files", () => {
     expect(c.vars.OWNER_DBA_ACCOUNT).toBeUndefined();
   });
 
+  it("binds an event sink, a queue or a service", () => {
+    const q = renderWrangler(withEnv({ events: { queue: "ops-events" } }), "production", base, paths) as Record<string, any>;
+    expect(q.queues.producers).toContainEqual({ binding: "EVENTS", queue: "ops-events" });
+    expect(q.vars.EVENTS_KIND).toBe("queue");
+    const svc = renderWrangler(withEnv({ events: { service: "ops-gateway", entrypoint: "Sink" } }), "production", base, paths) as Record<string, any>;
+    expect(svc.services).toEqual([{ binding: "EVENTS", service: "ops-gateway", entrypoint: "Sink" }]);
+    expect(svc.vars.EVENTS_KIND).toBe("service");
+    expect(validateInstance(withEnv({ events: {} })).map((p) => p.path)).toEqual(["environments.production.events"]);
+    expect(validateInstance(withEnv({ events: { queue: "q", entrypoint: "X" } })).map((p) => p.path)).toEqual(["environments.production.events.entrypoint"]);
+  });
+
   it("refuses what would be unsafe or ambiguous", () => {
     const paths_ = (i: unknown) => validateInstance(i).map((p) => p.path);
     expect(paths_(withEnv({ email_provider: "capture" }))).toEqual(["environments.production.email_provider"]);

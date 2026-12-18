@@ -94,6 +94,33 @@
             ],
             "additionalProperties": false
           },
+          "events": {
+            "type": "object",
+            "properties": {
+              "queue": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                "description": "A queue that receives one message per record"
+              },
+              "service": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                "description": "A Worker whose entrypoint implements record(batch)"
+              },
+              "entrypoint": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[A-Za-z_$][\\w$]*$",
+                "description": "The service's named entrypoint (default: its default export)"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Optional event sink for audit entries and mailbox events (PLAN §5.1)"
+          },
           "vars": {
             "type": "object",
             "properties": {},

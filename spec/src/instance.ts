@@ -11,7 +11,7 @@ export type AuthMode = (typeof AUTH_MODES)[number];
 export const SECRET_VARS = ["CF_API_TOKEN", "SUBETHA_TOKEN", "SUBETHA_WEBHOOK_SECRET"] as const;
 
 /** Variables the renderer sets from the instance file's own fields. */
-const RENDERED_VARS = ["ENVIRONMENT", "PUBLIC_URL", "EMAIL_PROVIDER", "AI_PROVIDER", "AUTH_MODE", "OWNER_DBA_ACCOUNT", "FRONTED_OWNER", "CF_ACCOUNT_ID", "WORKER_NAME"];
+const RENDERED_VARS = ["EVENTS_KIND", "ENVIRONMENT", "PUBLIC_URL", "EMAIL_PROVIDER", "AI_PROVIDER", "AUTH_MODE", "OWNER_DBA_ACCOUNT", "FRONTED_OWNER", "CF_ACCOUNT_ID", "WORKER_NAME"];
 
 const name = (description: string) => s.str({ minLength: 1, maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", description });
 
@@ -29,6 +29,11 @@ export const INSTANCE_ENV_SCHEMA: JsonSchema = s.obj({
     mode: s.enum(AUTH_MODES),
     "owner?": s.str({ maxLength: 200, description: "Standalone: the devicebasedauth.org account that may claim the instance (empty until you know it). Fronted: the gateway subject that becomes the owner" }),
   }),
+  "events?": s.obj({
+    "queue?": name("A queue that receives one message per record"),
+    "service?": name("A Worker whose entrypoint implements record(batch)"),
+    "entrypoint?": s.str({ maxLength: 100, pattern: "^[A-Za-z_$][\\w$]*$", description: "The service's named entrypoint (default: its default export)" }),
+  }, { description: "Optional event sink for audit entries and mailbox events (PLAN §5.1)" }),
   "vars?": s.obj({}, { additionalProperties: s.str({ maxLength: 2000 }), description: "Other non-secret variables, such as DBA_ISSUER or SUBETHA_URL" }),
 });
 
@@ -49,6 +54,7 @@ export interface InstanceEnv {
   email_provider: "cloudflare" | "capture";
   ai_provider: "workers" | "stub" | "none";
   auth: { mode: AuthMode; owner?: string };
+  events?: { queue?: string; service?: string; entrypoint?: string };
   vars?: Record<string, string>;
 }
 
@@ -70,6 +76,8 @@ export function validateInstance(value: unknown): SchemaProblem[] {
     if (e.auth.mode === "fronted" && e.host) problems.push({ path: at("host"), message: "a fronted instance has no route; its gateway reaches it through a service binding" });
     if (e.auth.mode === "fronted" && !e.auth.owner) problems.push({ path: at("auth.owner"), message: "a fronted instance needs the gateway subject that becomes its owner" });
     if (!e.host && !e.public_url) problems.push({ path: at("public_url"), message: "without a host, give the URL people reach it at (the gateway's)" });
+    if (e.events && !!e.events.queue === !!e.events.service) problems.push({ path: at("events"), message: "names either a queue or a service" });
+    if (e.events?.entrypoint && !e.events.service) problems.push({ path: at("events.entrypoint"), message: "is only for a service" });
     for (const k of Object.keys(e.vars ?? {})) {
       if (!/^[A-Z][A-Z0-9_]*$/.test(k)) problems.push({ path: at(`vars.${k}`), message: "variable names are upper case" });
       if ((SECRET_VARS as readonly string[]).includes(k)) problems.push({ path: at(`vars.${k}`), message: "is a secret: set it with `wrangler secret put`, not in the instance file" });
@@ -129,6 +137,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     CF_ACCOUNT_ID: e.account_id,
     WORKER_NAME: e.worker,
     ...(fronted ? { FRONTED_OWNER: e.auth.owner! } : { OWNER_DBA_ACCOUNT: e.auth.owner ?? "" }),
+    ...(e.events ? { EVENTS_KIND: e.events.queue ? "queue" : "service" } : {}),
   };
   const consumers = [
     { queue: r.queues.inbound, max_batch_size: 10, max_retries: 5, dead_letter_queue: r.queues.dlq },
@@ -157,9 +166,11 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
         { binding: "INBOUND", queue: r.queues.inbound },
         { binding: "OUTBOUND", queue: r.queues.outbound },
         { binding: "TASKS", queue: r.queues.tasks },
+        ...(e.events?.queue ? [{ binding: "EVENTS", queue: e.events.queue }] : []),
       ],
       consumers,
     },
+    ...(e.events?.service ? { services: [{ binding: "EVENTS", service: e.events.service, ...(e.events.entrypoint ? { entrypoint: e.events.entrypoint } : {}) }] } : {}),
     ...(e.email_provider === "cloudflare" ? { send_email: [{ name: "EMAIL" }] } : {}),
     ...(e.ai_provider === "workers" ? { ai: { binding: "AI" } } : {}),
     worker_loaders: [{ binding: "LOADER" }],

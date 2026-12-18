@@ -161,6 +161,22 @@ These need `admin:routing`, and every instance that sends mail refuses them. Pro
 captures: the instance file refuses it, and a production Worker deployed with
 `EMAIL_PROVIDER=capture` fails its sends instead of keeping them.
 
+## Event sink (optional)
+
+To keep audit entries and mailbox events in your own systems, add an `events` entry to an
+environment in the instance file:
+
+- `{ "queue": "<name>" }`: each record is a message on that queue, or
+- `{ "service": "<worker>", "entrypoint": "<Name>" }`: a Worker whose entrypoint implements
+  `record(batch)`.
+
+Records are `SinkRecord`s from `@cloudmail/spec`: audit entries (`kind: "audit"`) and the events
+webhooks hear about (`kind: "event"`: `message.received`, `message.sent`, `message.failed`,
+`rule.paused`, `budget.warning`, `approval.pending`, `sender.paused`). They name messages,
+senders and subjects but never carry message bodies. Delivery goes through cloudmail's task queue
+and is retried, so it is at least once: deduplicate by `id`. It works in standalone and fronted
+mode alike.
+
 ## Backup, export and restore
 
 - **Export** (any user): *Settings → Export*, or `GET /v1/export` for JSON of everything except

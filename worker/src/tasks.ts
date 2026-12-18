@@ -55,6 +55,14 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       const { handleSendEvent } = await import("./outbound.ts");
       return handleSendEvent(svc, job.event);
     }
+    case "sink": {
+      const { deliverToSink } = await import("./sink.ts");
+      try { await deliverToSink(svc, job.records); } catch (e) {
+        console.error("event sink: delivery failed", (e as Error).message);
+        if (svc.env.SYNC_QUEUES !== "1") throw new RetryableError("event sink delivery failed");
+      }
+      return;
+    }
     case "mirror": {
       const { mirrorMessage } = await import("./subetha.ts");
       return mirrorMessage(svc, job.mirrorId, job.messageId);

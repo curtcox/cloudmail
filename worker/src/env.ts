@@ -1,4 +1,6 @@
 // Bindings and variables (wrangler.jsonc). Optional bindings are absent in local mode.
+import type { SinkRecord } from "@cloudmail/spec";
+
 export interface Env {
   DB: D1Database;
   MAIL: R2Bucket;
@@ -40,6 +42,9 @@ export interface Env {
   SUBETHA_URL?: string;
   /** Secret: signs SubEtha inbound webhooks (Standard Webhooks, whsec_…). */
   SUBETHA_WEBHOOK_SECRET?: string;
+  /** Optional event sink (PLAN §5.1): a queue, or a service binding with record(batch). */
+  EVENTS?: Queue<unknown> | { record(batch: unknown[]): Promise<void> };
+  EVENTS_KIND?: "queue" | "service" | string;
   /** Test only: lets tests run queue consumers synchronously. */
   SYNC_QUEUES?: string;
 }
@@ -81,4 +86,5 @@ export type TaskJob =
   | { kind: "webhook"; url: string; body: string; secret?: string; ruleId?: string; intentId?: string; webhookId?: string; attempt?: number }
   | { kind: "subetha"; topic: string; title?: string; message: string; priority?: number; click?: string; intentId?: string }
   | { kind: "send_event"; event: Record<string, unknown> }
-  | { kind: "mirror"; mirrorId: string; messageId: string };
+  | { kind: "mirror"; mirrorId: string; messageId: string }
+  | { kind: "sink"; records: SinkRecord[] };
