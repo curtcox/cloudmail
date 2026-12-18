@@ -25,6 +25,11 @@ and its user's role. `whoami` shows the scopes it holds.
   `mail:read` on the original. `scopesFor(operation, input)` in `@cloudmail/spec` returns every
   scope a call can need, and the OpenAPI document lists them as `x-cloudmail-scope` and
   `x-cloudmail-also`. A handler can check no scope that this declaration leaves out.
+- **Tighten-only limits.** `admin:rates:tighten` lets a credential or a gateway role call
+  `set_limit` only to lower a limit: the new one must be no looser than the one in effect at
+  that level, compared in the same statement that writes it, or the call fails with
+  `not_tighter`. `admin:rates` includes it; resuming senders and deleting suppressions still need
+  `admin:rates`.
 
 In local mode, use `Authorization: LocalDev <name>`. Add `X-LocalDev-Agent: 1` to act as an
 agent, and `X-LocalDev-Scopes: mail:read,mail:draft` to narrow its scopes.

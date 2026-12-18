@@ -1,4 +1,4 @@
-import { roleScopes, type Role, type Scope } from "@cloudmail/spec";
+import { roleScopes, satisfiedBy, type Role, type Scope } from "@cloudmail/spec";
 
 /** Who is making a request and what they may do. */
 export interface Principal {
@@ -22,7 +22,7 @@ export interface Principal {
 export function rolePrincipal(base: Omit<Principal, "holds" | "allows">, extra?: Set<Scope>): Principal {
   const scopes = new Set(roleScopes(base.role));
   const limit = extra ?? scopes;
-  const has = (s: Scope) => scopes.has(s) && limit.has(s);
+  const has = (s: Scope) => satisfiedBy(s).some((x) => scopes.has(x) && limit.has(x));
   return { ...base, holds: has, allows: (s) => has(s) };
 }
 

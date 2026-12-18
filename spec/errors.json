@@ -8,6 +8,7 @@
   "approval_required": { "status": 202, "title": "Held until a person approves it" },
   "rate_limited": { "status": 429, "title": "A rate limit was reached; retry later" },
   "budget_exceeded": { "status": 402, "title": "The monthly cost budget does not allow this" },
+  "not_tighter": { "status": 403, "title": "Only tightening is allowed, and the new limit is looser than the one in effect" },
   "too_large": { "status": 413, "title": "The message or payload is too large" },
   "suppressed": { "status": 409, "title": "A recipient is on the suppression list" },
   "provider_unavailable": { "status": 503, "title": "An upstream provider is unavailable" },

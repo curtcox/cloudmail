@@ -15,11 +15,22 @@ export const SCOPES = [
   "admin:routing",
   "admin:filters",
   "admin:rates",
+  "admin:rates:tighten",
   "admin:costs",
   "admin:audit",
 ] as const;
 
 export type Scope = (typeof SCOPES)[number];
+
+/** Scopes that a broader one includes: holding admin:rates also allows admin:rates:tighten. */
+export const IMPLIED_BY: Partial<Record<Scope, readonly Scope[]>> = {
+  "admin:rates:tighten": ["admin:rates"],
+};
+
+/** The scopes any one of which satisfies a check for `scope`. */
+export function satisfiedBy(scope: Scope): Scope[] {
+  return [scope, ...(IMPLIED_BY[scope] ?? [])];
+}
 
 export const ROLES = ["owner", "admin", "member"] as const;
 export type Role = (typeof ROLES)[number];
@@ -43,6 +54,7 @@ export const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
   "admin:routing": "Manage address routing",
   "admin:filters": "Manage account-wide filters and admin rules",
   "admin:rates": "See rates and change throttles",
+  "admin:rates:tighten": "Lower throttles, never raise them (admin:rates includes this)",
   "admin:costs": "See costs and change the budget",
   "admin:audit": "Read the audit log and approve held actions",
 };

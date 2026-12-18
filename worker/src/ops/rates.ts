@@ -86,11 +86,25 @@ export const rateHandlers: Handlers = {
     const key = input.level === "global" ? "*" : input.key!.toLowerCase();
     const before = await limitFor(ctx, input.direction, input.level, key);
     const id = `${input.direction}:${input.level}:${key}`;
-    if (ctx.dryRun) return { dry_run: true, id, before, after: { per_minute: input.per_minute, per_day: input.per_day } };
-    await ctx.db.run("INSERT INTO limits (id, level, key, direction, per_minute, per_day, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET per_minute = excluded.per_minute, per_day = excluded.per_day, updated_at = excluded.updated_at",
-      id, input.level, key, input.direction, input.per_minute, input.per_day, ctx.now);
-    await audit(ctx, ctx.principal, "limit.set", id, { before, after: { per_minute: input.per_minute, per_day: input.per_day } });
-    return { id, bucket: bucketName(input.direction, input.level, key), before, after: { per_minute: input.per_minute, per_day: input.per_day } };
+    const after = { per_minute: input.per_minute, per_day: input.per_day };
+    // admin:rates may set any limit; admin:rates:tighten alone only one no looser than before.
+    const tightenOnly = !ctx.principal.holds("admin:rates");
+    const looser = after.per_minute > before.per_minute || after.per_day > before.per_day;
+    const refuse = () => new ApiError("not_tighter", `with admin:rates:tighten you can only lower this limit; it is ${before.per_minute}/minute and ${before.per_day}/day`, { reason: "not_tighter", before, after });
+    if (tightenOnly && looser) throw refuse();
+    if (ctx.dryRun) return { dry_run: true, id, before, after, tighten_only: tightenOnly };
+    const fallback = DEFAULT_LIMITS[input.direction][input.level] ?? { per_minute: 1_000_000, per_day: 1_000_000_000 };
+    const levelId = `${input.direction}:${input.level}:*`;
+    // One statement, so the limit in effect is compared and replaced atomically: a concurrent
+    // change can't slip a looser limit in between.
+    const r = await ctx.db.run(`INSERT INTO limits (id, level, key, direction, per_minute, per_day, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+      WHERE ?11 = 0 OR (?5 <= COALESCE((SELECT per_minute FROM limits WHERE id = ?1), (SELECT per_minute FROM limits WHERE id = ?8), ?9)
+                    AND ?6 <= COALESCE((SELECT per_day FROM limits WHERE id = ?1), (SELECT per_day FROM limits WHERE id = ?8), ?10))
+      ON CONFLICT (id) DO UPDATE SET per_minute = excluded.per_minute, per_day = excluded.per_day, updated_at = excluded.updated_at`,
+      id, input.level, key, input.direction, input.per_minute, input.per_day, ctx.now, levelId, fallback.per_minute, fallback.per_day, tightenOnly ? 1 : 0);
+    if (!r.meta.changes) throw refuse();
+    await audit(ctx, ctx.principal, "limit.set", id, { before, after, ...(tightenOnly ? { tighten_only: true } : {}) });
+    return { id, bucket: bucketName(input.direction, input.level, key), before, after };
   },
 
   async resume_sender(ctx, input: { key: string }) {

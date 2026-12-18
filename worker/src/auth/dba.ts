@@ -1,7 +1,7 @@
 // devicebasedauth.org (PLAN §5): device credentials (Authorization: DBA + DPoP), access tokens and
 // MCP connector tokens, verified with the vendored @devicebasedauth/verify, plus the OpenID Connect
 // client for "Sign in with devicebasedauth.org".
-import { NAMESPACE, SCOPES, roleScopes, type Role, type Scope } from "@cloudmail/spec";
+import { NAMESPACE, SCOPES, roleScopes, satisfiedBy, type Role, type Scope } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -72,8 +72,8 @@ export async function authenticateDba(svc: Svc, req: Request): Promise<Principal
   return {
     userId: user.id, role: user.role, name: user.name, kind: r.kind, credentialId: r.credentialId, deviceName: name || null, sessionId: null,
     isAgent: true,
-    holds: (s: Scope) => role.has(s) && candidates.some((res) => auth.allows(r, s, res)),
-    allows: (s: Scope, resource?: string) => role.has(s) && (auth.allows(r, s, resource) || (resource !== undefined && auth.allows(r, s, undefined))),
+    holds: (s: Scope) => satisfiedBy(s).some((x) => role.has(x) && candidates.some((res) => auth.allows(r, x, res))),
+    allows: (s: Scope, resource?: string) => satisfiedBy(s).some((x) => role.has(x) && (auth.allows(r, x, resource) || (resource !== undefined && auth.allows(r, x, undefined)))),
   };
 }
 

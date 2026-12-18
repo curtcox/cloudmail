@@ -1,20 +1,200 @@
 {
-  "description": "scopesFor(operation, input, { optional }): every scope an operation can need for an input (PLAN §5.1). Without input, every scope it could need. Order does not matter.",
+  "description": "scopesFor(operation, input, { optional }): every scope an operation can need for an input (PLAN \u00a75.1). Without input, every scope it could need. Order does not matter.",
   "cases": [
-    { "name": "plain operation needs its own scope", "operation": "list_threads", "input": {}, "expect": ["mail:read"] },
-    { "name": "no scope of its own", "operation": "list_approvals", "input": {}, "expect": [] },
-    { "name": "whoami's mailbox list is optional", "operation": "whoami", "input": {}, "expect": [] },
-    { "name": "optional needs on request", "operation": "whoami", "input": {}, "optional": true, "expect": ["mail:read"] },
-    { "name": "set_rule_state to shadow", "operation": "set_rule_state", "input": { "id": "ru_1", "state": "shadow" }, "expect": ["rules:write"] },
-    { "name": "set_rule_state to live needs rules:enable", "operation": "set_rule_state", "input": { "id": "ru_1", "state": "live" }, "expect": ["rules:write", "rules:enable"] },
-    { "name": "set_rule_state without input names everything", "operation": "set_rule_state", "expect": ["rules:write", "rules:enable"] },
-    { "name": "a new message", "operation": "send_message", "input": { "to": ["a@example.com"] }, "expect": ["mail:send"] },
-    { "name": "a reply reads the original", "operation": "send_message", "input": { "in_reply_to": "m_1" }, "expect": ["mail:send", "mail:read"] },
-    { "name": "a draft is loaded, and may reply", "operation": "send_message", "input": { "draft_id": "dr_1" }, "expect": ["mail:send", "mail:draft", "mail:read"] },
-    { "name": "a forward reads the original", "operation": "send_message", "input": { "forward_of": "m_1" }, "expect": ["mail:send", "mail:read"] },
-    { "name": "a reply draft", "operation": "save_draft", "input": { "in_reply_to": "m_1" }, "expect": ["mail:draft", "mail:read"] },
-    { "name": "a webhook for every mailbox", "operation": "create_webhook", "input": { "url": "https://example.com/h", "events": ["message.received"] }, "expect": ["rules:enable"] },
-    { "name": "a webhook for one mailbox", "operation": "create_webhook", "input": { "url": "https://example.com/h", "events": ["message.received"], "mailbox": "mb_1" }, "expect": ["rules:enable", "mail:read"] },
-    { "name": "testing a function reads the message", "operation": "test_function", "input": { "code": "x", "message_id": "m_1" }, "expect": ["rules:write", "mail:read"] }
+    {
+      "name": "plain operation needs its own scope",
+      "operation": "list_threads",
+      "input": {},
+      "expect": [
+        "mail:read"
+      ]
+    },
+    {
+      "name": "no scope of its own",
+      "operation": "list_approvals",
+      "input": {},
+      "expect": []
+    },
+    {
+      "name": "whoami's mailbox list is optional",
+      "operation": "whoami",
+      "input": {},
+      "expect": []
+    },
+    {
+      "name": "optional needs on request",
+      "operation": "whoami",
+      "input": {},
+      "optional": true,
+      "expect": [
+        "mail:read"
+      ]
+    },
+    {
+      "name": "set_rule_state to shadow",
+      "operation": "set_rule_state",
+      "input": {
+        "id": "ru_1",
+        "state": "shadow"
+      },
+      "expect": [
+        "rules:write"
+      ]
+    },
+    {
+      "name": "set_rule_state to live needs rules:enable",
+      "operation": "set_rule_state",
+      "input": {
+        "id": "ru_1",
+        "state": "live"
+      },
+      "expect": [
+        "rules:write",
+        "rules:enable"
+      ]
+    },
+    {
+      "name": "set_rule_state without input names everything",
+      "operation": "set_rule_state",
+      "expect": [
+        "rules:write",
+        "rules:enable"
+      ]
+    },
+    {
+      "name": "a new message",
+      "operation": "send_message",
+      "input": {
+        "to": [
+          "a@example.com"
+        ]
+      },
+      "expect": [
+        "mail:send"
+      ]
+    },
+    {
+      "name": "a reply reads the original",
+      "operation": "send_message",
+      "input": {
+        "in_reply_to": "m_1"
+      },
+      "expect": [
+        "mail:send",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "a draft is loaded, and may reply",
+      "operation": "send_message",
+      "input": {
+        "draft_id": "dr_1"
+      },
+      "expect": [
+        "mail:send",
+        "mail:draft",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "a forward reads the original",
+      "operation": "send_message",
+      "input": {
+        "forward_of": "m_1"
+      },
+      "expect": [
+        "mail:send",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "a reply draft",
+      "operation": "save_draft",
+      "input": {
+        "in_reply_to": "m_1"
+      },
+      "expect": [
+        "mail:draft",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "a webhook for every mailbox",
+      "operation": "create_webhook",
+      "input": {
+        "url": "https://example.com/h",
+        "events": [
+          "message.received"
+        ]
+      },
+      "expect": [
+        "rules:enable"
+      ]
+    },
+    {
+      "name": "a webhook for one mailbox",
+      "operation": "create_webhook",
+      "input": {
+        "url": "https://example.com/h",
+        "events": [
+          "message.received"
+        ],
+        "mailbox": "mb_1"
+      },
+      "expect": [
+        "rules:enable",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "testing a function reads the message",
+      "operation": "test_function",
+      "input": {
+        "code": "x",
+        "message_id": "m_1"
+      },
+      "expect": [
+        "rules:write",
+        "mail:read"
+      ]
+    },
+    {
+      "name": "set_limit needs only the tighten scope",
+      "operation": "set_limit",
+      "input": {
+        "level": "global",
+        "direction": "outbound",
+        "per_minute": 1,
+        "per_day": 1
+      },
+      "expect": [
+        "admin:rates:tighten"
+      ]
+    },
+    {
+      "name": "admin:rates lets set_limit raise a limit",
+      "operation": "set_limit",
+      "input": {
+        "level": "global",
+        "direction": "outbound",
+        "per_minute": 1,
+        "per_day": 1
+      },
+      "optional": true,
+      "expect": [
+        "admin:rates:tighten",
+        "admin:rates"
+      ]
+    },
+    {
+      "name": "resuming a sender stays admin:rates",
+      "operation": "resume_sender",
+      "input": {
+        "key": "a@example.com"
+      },
+      "expect": [
+        "admin:rates"
+      ]
+    }
   ]
 }
