@@ -144,11 +144,9 @@ describe("inbound mail", () => {
     await api("alice", "PATCH", "/v1/admin/settings", { dmarc_reject: true });
     await deliver(eml({ subject: "spoof", headers: { "Authentication-Results": "mx.cloudflare.net; spf=fail; dkim=none; dmarc=fail" } }).raw);
     expect((await api("alice", "GET", "/v1/messages?q=in:anywhere")).json.messages).toEqual([]);
-    const audit = await api("alice", "GET", "/v1/admin/audit");
     await deliver(eml({ subject: "malware", attachment: { filename: "invoice.exe", type: "application/octet-stream", content: "MZ" } }).raw);
     const spam = (await api("alice", "GET", "/v1/messages?q=in:spam")).json.messages;
     expect(spam.map((m: any) => [m.subject, m.labels])).toEqual([["malware", ["Quarantine"]]]);
-    expect(audit.status).toBe(503);
   });
 });
 

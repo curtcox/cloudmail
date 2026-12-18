@@ -28,21 +28,26 @@ export interface IncomingEmail {
 }
 
 export async function handleEmail(svc: Svc, message: IncomingEmail): Promise<EmailOutcome> {
-  const reject = (reason: string): EmailOutcome => { message.setReject(reason); return { action: "rejected", reason }; };
+  const reject = async (reason: string, kind: "no_recipient" | "too_large" | "blocked" | "throttled", detail = ""): Promise<EmailOutcome> => {
+    message.setReject(reason);
+    svc.meter.add("email.inbound_rejected", 1);
+    await svc.db.run("INSERT INTO rejections (at, recipient, sender, reason, detail) VALUES (?, ?, ?, ?, ?)", svc.now, message.to.toLowerCase().slice(0, 320), message.from.toLowerCase().slice(0, 320), kind, detail.slice(0, 200));
+    return { action: "rejected", reason };
+  };
   svc.meter.add("workers.requests", 1);
   svc.meter.add("email.inbound", 1);
   const addr = await resolveAddress(svc, message.to);
-  if (!addr) return reject("550 5.1.1 No such recipient here");
+  if (!addr) return reject("550 5.1.1 No such recipient here", "no_recipient");
   svc.meter.attribute("address", addr.address);
   svc.meter.attribute("domain", domainOf(message.to));
   const settings = await getSettings(svc);
-  if (message.rawSize > settings.max_inbound_bytes) return reject("552 5.3.4 Message too large");
+  if (message.rawSize > settings.max_inbound_bytes) return reject("552 5.3.4 Message too large", "too_large", String(message.rawSize));
   const sender = message.from.toLowerCase();
   const hit = await matchFilters(svc, sender, senderIp(message.headers));
-  if (hit?.action === "block") return reject("550 5.7.1 Rejected by recipient policy");
+  if (hit?.action === "block") return reject("550 5.7.1 Rejected by recipient policy", "blocked", hit.id);
   if (hit?.action !== "allow") {
     const rl = await takeAll(svc, "inbound", [{ level: "global", key: "*" }, { level: "address", key: addr.address }, { level: "sender", key: sender || "unknown" }]);
-    if (!rl.ok) return reject("450 4.7.1 Too many messages; try again later");
+    if (!rl.ok) return reject("450 4.7.1 Too many messages; try again later", "throttled", `${rl.level}:${rl.key}`);
   }
   // Admin forward routes use Email Routing's own forwarding (verified destinations, original message intact).
   const forwarded: string[] = [];

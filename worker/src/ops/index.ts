@@ -3,6 +3,7 @@ import { ApiError } from "../errors.ts";
 import { adminHandlers } from "./admin.ts";
 import { eventHandlers } from "./events.ts";
 import { mailHandlers } from "./mail.ts";
+import { rateHandlers } from "./rates.ts";
 import { sendHandlers } from "./send.ts";
 import type { Handlers } from "./types.ts";
 
@@ -11,6 +12,7 @@ export const HANDLERS: Handlers = {
   ...adminHandlers,
   ...sendHandlers,
   ...eventHandlers,
+  ...rateHandlers,
 };
 
 /** Operations without a handler yet answer 503 not_configured (a test lists them). */
