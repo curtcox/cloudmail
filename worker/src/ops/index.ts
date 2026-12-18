@@ -2,11 +2,13 @@ import { OPERATIONS } from "@cloudmail/spec";
 import { ApiError } from "../errors.ts";
 import { adminHandlers } from "./admin.ts";
 import { mailHandlers } from "./mail.ts";
+import { sendHandlers } from "./send.ts";
 import type { Handlers } from "./types.ts";
 
 export const HANDLERS: Handlers = {
   ...mailHandlers,
   ...adminHandlers,
+  ...sendHandlers,
 };
 
 /** Operations without a handler yet answer 503 not_configured (a test lists them). */

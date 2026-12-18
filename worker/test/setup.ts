@@ -9,5 +9,11 @@ const TABLES = ["settings", "users", "invites", "sessions", "signin_states", "cr
 
 beforeEach(async () => {
   await e.DB.batch(TABLES.filter((t) => t !== "settings").map((t) => e.DB.prepare(`DELETE FROM ${t}`)).concat([e.DB.prepare("DELETE FROM settings WHERE key != 'instance_secret'")]));
+  // Limiter Durable Objects keep their counts between tests, so tests get generous instance-wide
+  // limits and per-test addresses where they test throttling itself.
+  await e.DB.batch(["outbound:global:*", "outbound:domain:*", "outbound:user:*", "outbound:address:*", "inbound:global:*", "inbound:address:*", "inbound:sender:*"].map((id) => {
+    const [direction, level] = id.split(":");
+    return e.DB.prepare("INSERT INTO limits (id, level, key, direction, per_minute, per_day, updated_at) VALUES (?, ?, '*', ?, 100000, 1000000, 0)").bind(id, level, direction);
+  }));
   clearSettingsCache();
 });
