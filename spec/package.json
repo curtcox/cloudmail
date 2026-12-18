@@ -5,11 +5,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./errors.json": "./errors.json"
+    "./errors.json": "./errors.json",
+    "./instance.schema.json": "./instance.schema.json"
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "schemas": "node --experimental-strip-types --no-warnings scripts/schemas.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",

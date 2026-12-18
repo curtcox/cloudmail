@@ -16,8 +16,9 @@ worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mod
            src/durable (HubDO live events, LimiterDO throttles), migrations/ (D1), test/ (Miniflare)
 ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vite into worker/public;
            public/_headers sets the app's CSP
-cli/       cloudmail CLI (generated from the operation list)
+cli/       cloudmail CLI (generated from the operation list), `cloudmail instance render`
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
+examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
 TASKS.md   planned work (Tasklines); check with `npx --yes github:curtcox/todo#v0.1.0 check --strict`
 ```
@@ -30,7 +31,7 @@ pnpm typecheck
 pnpm test          # spec vectors, CLI, UI and worker tests (Miniflare, no Cloudflare account needed)
 pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (local mode)
 pnpm check         # cost-model drift + typecheck + tests, as CI runs them
-pnpm deploy        # build the UI and deploy env.production (docs/self-hosting.md)
+pnpm run deploy --instance <file> --env <name>   # render, build, migrate, deploy (docs/self-hosting.md)
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with
@@ -42,7 +43,8 @@ and read what would have been sent at `/dev/outbox`.
 - **Stay generic.** Operators deploy cloudmail to their own Cloudflare domains. Code, config,
   docs and tests name no operator's host, account, ids, owner or resource names; use
   `example.com` and `.test`. A deployment's specifics belong in the operator's instance file
-  (PLAN §2.1), kept in their own repository. What one operator needs goes in as a general
+  (PLAN §2.1), kept in their own repository; `worker/wrangler.jsonc` is local mode only, and
+  `cli/test/generic.test.ts` fails on other hosts or ids outside examples and tests. What one operator needs goes in as a general
   option that any operator could use.
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
   in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route

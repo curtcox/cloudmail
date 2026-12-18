@@ -96,12 +96,13 @@ export function validate(schema: JsonSchema, value: unknown, opts: { coerce?: bo
       for (const [k, x] of Object.entries(obj)) {
         if (x === undefined) continue;
         const ps = schema.properties?.[k];
-        if (!ps) {
+        const extra = typeof schema.additionalProperties === "object" ? schema.additionalProperties : null;
+        if (!ps && !extra) {
           if (schema.additionalProperties === false) problems.push({ path: path ? `${path}.${k}` : k, message: "is not a known field" });
           else out[k] = x;
           continue;
         }
-        const r = validate(ps, x, opts, path ? `${path}.${k}` : k);
+        const r = validate((ps ?? extra)!, x, opts, path ? `${path}.${k}` : k);
         problems.push(...r.problems);
         out[k] = r.value;
       }

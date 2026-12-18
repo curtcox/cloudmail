@@ -293,7 +293,7 @@ export function evaluateRules(rules: { id: string; rule: Rule }[], f: MailFacts)
 /** JSON Schema for a rule (published at /v1/schemas/rule.json and used by MCP tool inputs). */
 export const RULE_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://cloudmail.dev/schemas/rule.json",
+  $id: "urn:cloudmail:schemas:rule",
   title: "cloudmail rule",
   type: "object",
   required: ["name", "match", "actions"],

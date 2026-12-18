@@ -1,0 +1,28 @@
+{
+  "$schema": "../spec/instance.schema.json",
+  "description": "An example instance file (PLAN §2.1). Copy it to a repository of your own, replace every value, and deploy with: pnpm deploy --instance <file> --env production",
+  "environments": {
+    "production": {
+      "worker": "cloudmail",
+      "production": true,
+      "host": "mail.example.com",
+      "account_id": "00000000000000000000000000000000",
+      "prefix": "cloudmail",
+      "d1_id": "00000000-0000-0000-0000-000000000000",
+      "email_provider": "cloudflare",
+      "ai_provider": "workers",
+      "auth": { "mode": "standalone", "owner": "" }
+    },
+    "staging": {
+      "worker": "cloudmail-staging",
+      "production": false,
+      "host": "mail-staging.example.com",
+      "account_id": "00000000000000000000000000000000",
+      "prefix": "cloudmail-staging",
+      "d1_id": "00000000-0000-0000-0000-000000000001",
+      "email_provider": "capture",
+      "ai_provider": "stub",
+      "auth": { "mode": "standalone", "owner": "" }
+    }
+  }
+}

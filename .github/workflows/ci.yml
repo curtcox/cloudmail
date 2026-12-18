@@ -26,3 +26,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @cloudmail/ui build
       - run: pnpm test
+      - name: Render and bundle the example instance
+        run: pnpm run deploy --instance examples/instance.example.json --env production --dry-run

@@ -2,10 +2,12 @@
 //   cloudmail search_messages --q "from:alice is:unread"
 //   cloudmail send_message --to bob@example.com --subject Hi --text "Hello" --dry-run
 //   cloudmail mcp            (a stdio MCP server that forwards to the instance)
+//   cloudmail instance render my-instance.json --env production   (PLAN §2.1)
 // Configuration: CLOUDMAIL_URL, and CLOUDMAIL_TOKEN (a DBA connector token) or, against a local
 // instance, CLOUDMAIL_LOCAL_USER.
 import { CloudmailError, createClient, OPERATIONS, OPERATION_BY_NAME, type Operation } from "@cloudmail/spec";
 import { createInterface } from "node:readline";
+import { instanceCommand } from "./instance.ts";
 
 export interface Io {
   env: Record<string, string | undefined>;
@@ -55,7 +57,7 @@ export function parseArgs(op: Operation, argv: string[]): { input: Record<string
 function usage(): string {
   const byTag = new Map<string, Operation[]>();
   for (const op of OPERATIONS) { const t = op.tags[0] ?? "other"; byTag.set(t, [...(byTag.get(t) ?? []), op]); }
-  let s = "usage: cloudmail <operation> [--option value ...] [--json '{...}'] [--dry-run]\n       cloudmail help <operation>\n       cloudmail mcp\n";
+  let s = "usage: cloudmail <operation> [--option value ...] [--json '{...}'] [--dry-run]\n       cloudmail help <operation>\n       cloudmail mcp\n       cloudmail instance check|render <file> [--env <name>] [--out <dir>]\n";
   for (const [tag, ops] of byTag) s += `\n${tag}\n${ops.map((o) => `  ${o.name.padEnd(22)} ${o.summary}`).join("\n")}\n`;
   return s;
 }
@@ -71,6 +73,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") { io.stdout(usage()); return cmd ? 0 : 2; }
   if (cmd === "help") { const op = OPERATION_BY_NAME.get((rest[0] ?? "").replace(/-/g, "_")); io.stdout(op ? help(op) : usage()); return op ? 0 : 2; }
+  if (cmd === "instance") {
+    try { return instanceCommand(rest, io.stdout); } catch (e) { io.stderr(`${(e as Error).message}\n`); return 1; }
+  }
   const baseUrl = io.env.CLOUDMAIL_URL ?? "http://localhost:8787";
   if (cmd === "mcp") return mcpBridge(baseUrl, io);
   const op = OPERATION_BY_NAME.get(cmd.replace(/-/g, "_"));

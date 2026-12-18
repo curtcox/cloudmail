@@ -86,7 +86,7 @@ function Addresses() {
             {boxes.mailboxes.map((b: any) => <option value={b.id}>to mailbox {b.name}</option>)}
             <option value="forward">forward to…</option>
           </select>
-          {target === "forward" && <input value={fwd} onInput={(e) => setFwd((e.target as HTMLInputElement).value)} placeholder="someone@elsewhere.com" required />}
+          {target === "forward" && <input value={fwd} onInput={(e) => setFwd((e.target as HTMLInputElement).value)} placeholder="someone@example.net" required />}
           {target !== "forward" && <label class="small"><input type="checkbox" checked={send} onChange={(e) => setSend((e.target as HTMLInputElement).checked)} /> can send</label>}
           <button class="btn" type="submit">Add address</button>
         </form>

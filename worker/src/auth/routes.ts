@@ -86,10 +86,11 @@ export async function userForSignin(svc: Svc, dbaAccount: string, invite: string
   if (existing) return existing;
   const count = await svc.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE removed_at IS NULL AND dba_account IS NOT NULL");
   if ((count?.n ?? 0) === 0 && !invite) {
-    // The first devicebasedauth.org account to sign in owns the instance, but in production only
-    // the one the operator named: otherwise anyone who found a fresh deployment could claim it.
+    // The first devicebasedauth.org account to sign in owns the instance, but once deployed
+    // (production or staging) only the one the operator named: otherwise anyone who found a fresh
+    // deployment could claim it.
     const named = svc.env.OWNER_DBA_ACCOUNT?.trim();
-    if (named ? named !== dbaAccount : svc.env.ENVIRONMENT === "production") {
+    if (named ? named !== dbaAccount : !isLocal(svc)) {
       throw new ApiError("forbidden", named
         ? "This instance is waiting for its owner to sign in."
         : `This instance has no owner yet. To claim it, set the OWNER_DBA_ACCOUNT variable to ${dbaAccount} (your devicebasedauth.org account), redeploy, and sign in again.`,

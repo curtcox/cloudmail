@@ -29,6 +29,10 @@ export interface Env {
   /** Secret: Cloudflare API token (Email Routing edit, DNS read, Billing read, Analytics read). */
   CF_API_TOKEN?: string;
   CF_API_BASE?: string;
+  /** standalone (default): sign-in, sessions, /v1 and /mcp. fronted: behind a gateway (PLAN §5.1). */
+  AUTH_MODE?: "standalone" | "fronted" | string;
+  /** Fronted mode: the gateway subject that becomes the owner on its first call. */
+  FRONTED_OWNER?: string;
   /** The deployed Worker name, for the Email Routing catch-all (default "cloudmail"). */
   WORKER_NAME?: string;
   /** Secret: SubEtha token (or use a DBA grant) for publishing. */

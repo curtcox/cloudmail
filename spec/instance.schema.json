@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cloudmail:schemas:instance",
+  "title": "cloudmail instance file",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "environments": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "worker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "description": "The Worker's name"
+          },
+          "production": {
+            "type": "boolean",
+            "description": "A production environment: sends real mail and never captures it"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$",
+            "description": "Host name for the UI and API, served as a custom domain. Omit for a fronted instance, which has no route"
+          },
+          "public_url": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^https://",
+            "description": "Where people reach this instance, for links in mail and notifications. Defaults to https://<host>; a fronted instance names its gateway"
+          },
+          "account_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "Cloudflare account id"
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "description": "Prefix for the D1 database, R2 bucket and queues, so several instances share an account"
+          },
+          "d1_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The D1 database id `wrangler d1 create` printed"
+          },
+          "email_provider": {
+            "type": "string",
+            "enum": [
+              "cloudflare",
+              "capture"
+            ],
+            "description": "capture keeps outbound mail instead of sending it; not in production"
+          },
+          "ai_provider": {
+            "type": "string",
+            "enum": [
+              "workers",
+              "stub",
+              "none"
+            ]
+          },
+          "auth": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "standalone",
+                  "fronted"
+                ]
+              },
+              "owner": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Standalone: the devicebasedauth.org account that may claim the instance (empty until you know it). Fronted: the gateway subject that becomes the owner"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          },
+          "vars": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "description": "Other non-secret variables, such as DBA_ISSUER or SUBETHA_URL"
+          }
+        },
+        "required": [
+          "worker",
+          "production",
+          "account_id",
+          "prefix",
+          "d1_id",
+          "email_provider",
+          "ai_provider",
+          "auth"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Environments by name, such as production and staging"
+    }
+  },
+  "required": [
+    "environments"
+  ],
+  "additionalProperties": false
+}

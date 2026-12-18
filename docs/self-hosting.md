@@ -18,41 +18,55 @@ needs no accounts at all.
 - A devicebasedauth.org account on your phone or computer. That's how you sign in, with no
   password.
 
-## 1. Create the resources
+## 1. Write an instance file
+
+A deployment is described by an **instance file**, which you keep in a repository of your own,
+never in cloudmail's. Copy [`examples/instance.example.json`](../examples/instance.example.json)
+and replace every value. Each environment (such as `production` and `staging`) names:
+
+| Field | Value |
+|---|---|
+| `worker` | the Worker's name, e.g. `cloudmail` |
+| `production` | `true` for the environment that sends real mail |
+| `host` | your UI host, e.g. `mail.example.com`, on a zone in the same account |
+| `account_id` | your account id (dashboard → Workers & Pages → right-hand column) |
+| `prefix` | names the D1 database, R2 bucket and queues, e.g. `cloudmail` or `cloudmail-staging` |
+| `d1_id` | the id `wrangler d1 create` prints (step 2) |
+| `email_provider` | `cloudflare` (real sending), or `capture` outside production |
+| `ai_provider` | `workers` (Workers AI), `stub` or `none` |
+| `auth` | `{ "mode": "standalone", "owner": "" }`; the owner is filled in at step 5 |
+| `vars` | optional: other non-secret variables, such as `DBA_ISSUER` or `SUBETHA_URL` |
+
+Prefixes keep several instances or environments apart in one account, and one instance serves
+any number of domains. AI features stay off until an admin turns them on in Settings. Secrets
+never go in the instance file (step 3). [`spec/instance.schema.json`](../spec/instance.schema.json)
+is its JSON Schema, and `pnpm run cloudmail instance check <file>` checks it.
+
+## 2. Create the resources
+
+With `<prefix>` from your instance file:
 
 ```bash
 pnpm install
 cd worker
 npx wrangler login
-npx wrangler d1 create cloudmail
-npx wrangler r2 bucket create cloudmail-mail
-for q in cloudmail-inbound cloudmail-outbound cloudmail-tasks cloudmail-send-events cloudmail-dlq; do npx wrangler queues create $q; done
+npx wrangler d1 create <prefix>                  # put the printed id in d1_id
+npx wrangler r2 bucket create <prefix>-mail
+for q in inbound outbound tasks send-events dlq; do npx wrangler queues create <prefix>-$q; done
+cd ..
 ```
 
-## 2. Fill in `worker/wrangler.jsonc` → `env.production`
-
-| Setting | Value |
-|---|---|
-| `routes[0].pattern` | your UI host, e.g. `mail.example.com` |
-| `vars.PUBLIC_URL` | `https://mail.example.com` (it must match the route) |
-| `vars.CF_ACCOUNT_ID` | your account id (dashboard → Workers & Pages → right-hand column) |
-| `vars.OWNER_DBA_ACCOUNT` | leave empty for now (step 5) |
-| `d1_databases[0].database_id` | the id `wrangler d1 create` printed |
-
-These edits describe your deployment, not cloudmail, so keep them out of anything you send back
-to the cloudmail repository. Instance files kept outside the repository will replace this step
-(PLAN §2.1).
-
-`EMAIL_PROVIDER` is `cloudflare` (real sending) and `AI_PROVIDER` is `workers` (Workers AI). AI
-features stay off until an admin turns them on in Settings. To run without AI, set `AI_PROVIDER`
-to `none`.
+`pnpm run cloudmail instance render <file> --env production` writes the Wrangler config it deploys
+with to `build/instances/production/wrangler.jsonc`, so you can read it first. The checked-in
+`worker/wrangler.jsonc` is local mode only.
 
 ## 3. Secrets
 
 Secrets go in Worker secrets, never in `wrangler.jsonc`, the code or a URL.
 
 ```bash
-npx wrangler secret put CF_API_TOKEN --env production
+pnpm run cloudmail instance render <file> --env production
+npx wrangler secret put CF_API_TOKEN --config build/instances/production/wrangler.jsonc
 ```
 
 `CF_API_TOKEN` is optional, but without it you set up Email Routing by hand and the Costs page
@@ -73,23 +87,25 @@ Limit it to your account and the zones you'll use.
 For SubEtha (optional):
 
 ```bash
-npx wrangler secret put SUBETHA_TOKEN --env production           # lets cloudmail publish to your topics
-npx wrangler secret put SUBETHA_WEBHOOK_SECRET --env production  # verifies what SubEtha sends back
+npx wrangler secret put SUBETHA_TOKEN --config build/instances/production/wrangler.jsonc           # lets cloudmail publish to your topics
+npx wrangler secret put SUBETHA_WEBHOOK_SECRET --config build/instances/production/wrangler.jsonc  # verifies what SubEtha sends back
 ```
 
 ## 4. Deploy
 
 ```bash
-cd ..   # repository root
-npx wrangler d1 migrations apply DB --remote --env production --config worker/wrangler.jsonc
-pnpm deploy   # builds the UI, then deploys the Worker
+pnpm run deploy --instance <file> --env production
 ```
+
+This renders the config, builds the UI, applies D1 migrations and deploys the Worker. Add
+`--dry-run` to render and bundle without touching your account. (Use `pnpm run deploy`:
+plain `pnpm deploy` is a different, built-in pnpm command.)
 
 ## 5. Claim your instance
 
 Open `https://mail.example.com` and choose **Sign in with your device**. On a new production
 instance this is refused on purpose. The message shows your devicebasedauth.org account id,
-for example `acct_…`. Put it in `vars.OWNER_DBA_ACCOUNT`, run `pnpm deploy` again, and sign in.
+for example `acct_…`. Put it in your instance file's `auth.owner`, deploy again, and sign in.
 You're now the owner. Without this step, anyone who found the URL before you could claim it.
 
 cloudmail uses its host name (from `PUBLIC_URL`) as its devicebasedauth.org audience and OIDC
@@ -104,11 +120,11 @@ In *Admin → Domains & addresses*, add your domain.
 
 - **With `CF_API_TOKEN`,** tick *Turn on Email Routing and point the catch-all here*.
 - **Without it,** in the dashboard open the domain → *Email* → *Email Routing*, enable it, then
-  set *Routing rules → Catch-all* to *Send to a Worker* → `cloudmail`.
+  set *Routing rules → Catch-all* to *Send to a Worker* → your `worker` name.
 
 Then onboard the domain for **sending** in the dashboard (*Email* → *Email Sending*). That
 creates SPF, DKIM, a bounce MX on `cf-bounce.<domain>`, and DMARC `p=reject` if you had none.
-Set the sending events destination to the `cloudmail-send-events` queue, so bounces and
+Set the sending events destination to the `<prefix>-send-events` queue, so bounces and
 complaints update suppressions and sender reputation.
 
 Press **Check** on the domain. It reports MX, SPF, DKIM, DMARC and routing problems. Sending
@@ -129,18 +145,17 @@ cost model, so also set a **Cloudflare billing notification** (*Manage Account �
 - **Export** (any user): *Settings → Export*, or `GET /v1/export` for JSON of everything except
   message bodies. `GET /v1/export/mailboxes/{id}` gives each mailbox as an mboxrd file, with
   labels and flags in `X-Cloudmail-*` headers.
-- **Full backup** (operator): `npx wrangler d1 export cloudmail --remote --output backup.sql`,
+- **Full backup** (operator): `npx wrangler d1 export <prefix> --remote --output backup.sql`,
   plus a copy of the R2 bucket (for example with `rclone` and an R2 API token).
 - **Restore**: create a fresh D1 database, load it with
-  `npx wrangler d1 execute cloudmail --remote --file backup.sql`, copy the bucket back, and
+  `npx wrangler d1 execute <prefix> --remote --file backup.sql`, copy the bucket back, and
   deploy.
 
 ## Upgrading
 
 ```bash
 git pull && pnpm install
-npx wrangler d1 migrations apply DB --remote --env production --config worker/wrangler.jsonc
-pnpm deploy
+pnpm run deploy --instance <file> --env production
 ```
 
 Migrations only add tables and columns. Read the commit log before upgrading across many
@@ -150,7 +165,7 @@ versions.
 
 | Symptom | Look at |
 |---|---|
-| Mail doesn't arrive | Domain **Check**. Is the catch-all set to the Worker? *Rates* → rejected by reason. `npx wrangler tail --env production` |
+| Mail doesn't arrive | Domain **Check**. Is the catch-all set to the Worker? *Rates* → rejected by reason. `npx wrangler tail --config build/instances/production/wrangler.jsonc` |
 | Sends stay queued | *Outbox* for the error. Is the domain onboarded for sending? Is the daily quota used up? Is the sender paused (*Rates & limits*)? |
 | A rule stopped | *Rules*: a paused rule shows why (error rate, volume spike or a limit) |
 | Costs look wrong | *Costs* → *Fetch billed usage*. Flagged rows show where the model and the bill disagree. The bill is right. |

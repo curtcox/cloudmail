@@ -116,7 +116,7 @@ examples and tests. A test enforces this.
   - the owner.
 
   `cloudmail instance render <file> --env <name>` writes a Wrangler config into a build directory,
-  and `pnpm deploy --instance <file> --env <name>` uses it. Prefixes keep several instances apart
+  and `pnpm run deploy --instance <file> --env <name>` uses it. Prefixes keep several instances apart
   in one account. One instance already serves many domains.
 - The checked-in `worker/wrangler.jsonc` keeps **local mode only**.
   `examples/instance.example.json` shows a production and a staging environment on

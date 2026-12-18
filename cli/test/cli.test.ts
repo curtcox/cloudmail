@@ -1,6 +1,10 @@
 import { OPERATION_BY_NAME } from "@cloudmail/spec";
 import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { main, parseArgs } from "../src/cli.ts";
+import { parseJsonc, REPO_ROOT } from "../src/instance.ts";
 
 const op = (n: string) => OPERATION_BY_NAME.get(n)!;
 
@@ -31,5 +35,25 @@ describe("cli", () => {
     const code = await main(["whoami"], { env: {}, stdout: () => {}, stderr: (s) => { err += s; }, fetch: (async () => new Response(JSON.stringify({ error: { code: "unauthorized", message: "sign in" } }), { status: 401, headers: { "content-type": "application/json" } })) as unknown as typeof fetch });
     expect(code).toBe(3);
     expect(err).toBe("unauthorized: sign in\n");
+  });
+
+  it("renders an instance file's environment to a Wrangler config", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cloudmail-render-"));
+    let out = "", err = "";
+    const io = { env: {}, stdout: (s: string) => { out += s; }, stderr: (s: string) => { err += s; } };
+    expect(await main(["instance", "check", join(REPO_ROOT, "examples/instance.example.json")], io)).toBe(0);
+    expect(out).toContain("production, staging");
+    out = "";
+    expect(await main(["instance", "render", join(REPO_ROOT, "examples/instance.example.json"), "--env", "staging", "--out", dir], io)).toBe(0);
+    expect(out.trim()).toBe(join(dir, "wrangler.jsonc"));
+    const config = parseJsonc(readFileSync(join(dir, "wrangler.jsonc"), "utf8")) as { name: string; main: string; vars: Record<string, string> };
+    expect(config).toMatchObject({ name: "cloudmail-staging", vars: { ENVIRONMENT: "staging", EMAIL_PROVIDER: "capture" } });
+    expect(join(dir, config.main)).toBe(join(REPO_ROOT, "worker/src/index.ts"));
+    expect(await main(["instance", "render", join(REPO_ROOT, "examples/instance.example.json"), "--env", "nope", "--out", dir], io)).toBe(1);
+    expect(err).toContain("no environment nope");
+  });
+
+  it("reads JSON with comments", () => {
+    expect(parseJsonc('// a\n{ "a": "x // not a comment", /* b */ "b": [1, 2,], }')).toEqual({ a: "x // not a comment", b: [1, 2] });
   });
 });

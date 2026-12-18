@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "costs": "node scripts/generate-costs.mjs",
     "check": "node scripts/generate-costs.mjs --check && pnpm typecheck && pnpm test",
-    "deploy": "pnpm --filter @cloudmail/ui build && pnpm --filter @cloudmail/worker deploy"
+    "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts",
+    "cloudmail": "node --experimental-strip-types --no-warnings cli/src/bin.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

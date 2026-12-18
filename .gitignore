@@ -7,3 +7,4 @@ coverage/
 worker/public/
 test-results/
 playwright-report/
+build/

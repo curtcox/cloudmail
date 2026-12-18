@@ -23,7 +23,7 @@ The design is in [PLAN.md](PLAN.md). Check this file with
 
 PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
 
-- [ ] Instance files: one checkout deploys to any domain, any number of instances and environments ^instance-config who:claude needs:ts
+- [x] Instance files: one checkout deploys to any domain, any number of instances and environments ^instance-config who:claude needs:ts done:2026-12-18
   PLAN §2.1. Render a Wrangler config per instance and environment: Worker name, host or none, account, resource prefix, D1 id, providers, auth mode, owner. wrangler.jsonc keeps local mode only; examples/instance.example.json shows production and staging on example.com. Add a test that refuses other domains and account ids outside examples and tests. Update docs/self-hosting.md.
 - [ ] Release builds: version tags, a reproducible build for an instance file, upgrade notes with migrations ^release-builds who:claude needs:ts,ci after:instance-config
   pnpm build --instance <file> --env <name> --out <dir>; CHANGELOG.md lists migrations per version, so an operator can pin a commit and review an upgrade as a range.
