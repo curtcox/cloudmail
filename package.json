@@ -12,7 +12,8 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "costs": "node scripts/generate-costs.mjs",
-    "check": "node scripts/generate-costs.mjs --check && pnpm typecheck && pnpm test"
+    "check": "node scripts/generate-costs.mjs --check && pnpm typecheck && pnpm test",
+    "deploy": "pnpm --filter @cloudmail/ui build && pnpm --filter @cloudmail/worker deploy"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

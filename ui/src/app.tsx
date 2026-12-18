@@ -1,0 +1,217 @@
+import { useEffect, useState } from "preact/hooks";
+import { call } from "./api.ts";
+import { Admin } from "./views/admin.tsx";
+import { Compose } from "./views/compose.tsx";
+import { Mail, Drafts, Outbox } from "./views/mail.tsx";
+import { Approvals, Rules } from "./views/rules.tsx";
+import { go, href, lastList, route } from "./router.ts";
+import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts } from "./state.ts";
+
+export async function refreshSidebar() {
+  const [mb, lb, ap] = await Promise.all([call("list_mailboxes", {}, { quiet: true }), call("list_labels", {}, { quiet: true }), call("list_approvals", {}, { quiet: true }).catch(() => ({ approvals: [] }))]);
+  mailboxes.value = mb.mailboxes;
+  labels.value = lb.labels;
+  pendingApprovals.value = ap.approvals.length;
+}
+
+function SignIn() {
+  const [name, setName] = useState("");
+  const cfg = authConfig.value;
+  const local = async (e: Event) => {
+    e.preventDefault();
+    const r = await fetch("/auth/local", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "cloudmail" }, body: JSON.stringify({ name }) });
+    if (r.ok) location.reload(); else toast((await r.json()).error?.message ?? "sign-in failed", "error");
+  };
+  return (
+    <div class="signin">
+      <div class="signin-card">
+        <h1><span class="logo" aria-hidden="true" /> cloudmail</h1>
+        <p>Email for your own domains, built for people and their agents.</p>
+        {cfg?.signin.includes("dba") && <a class="btn primary wide" href="/auth/signin">Sign in with your device</a>}
+        {cfg?.signin.includes("dba") && <p class="muted small">Uses <a href={cfg.issuer} target="_blank" rel="noreferrer">devicebasedauth.org</a>: no password, your device holds the key.</p>}
+        {cfg?.signin.includes("local") && (
+          <form onSubmit={local} class="local-signin">
+            <label>Local mode: sign in as <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="alice" required autofocus /></label>
+            <button class="btn" type="submit">Sign in</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Rail() {
+  const r = route.value;
+  const mb = r.view === "mail" ? r.mailbox : lastList.value.mailbox;
+  const q = r.view === "mail" && !r.thread ? r.q : null;
+  const views: [string, string][] = [["Inbox", ""], ["Starred", "is:starred"], ["Sent", "in:sent"], ["All mail", "in:anywhere"], ["Spam", "in:spam"], ["Trash", "in:trash"]];
+  const unread = mailboxes.value.filter((m) => mb === "all" || m.id === mb).reduce((n, m) => n + m.unread, 0);
+  const ls = labels.value.filter((l) => mb === "all" || l.mailbox_id === mb);
+  const names = [...new Map(ls.map((l) => [l.name, l])).values()];
+  return (
+    <nav class="rail" aria-label="Mail">
+      <button class="btn compose" onClick={() => { composeState.value = {}; }} title="Compose (c)">✎ Compose</button>
+      {mailboxes.value.length > 1 && (
+        <select class="mbsel" value={mb} onChange={(e) => go({ view: "mail", mailbox: (e.target as HTMLSelectElement).value, q: "", thread: null })} aria-label="Mailbox">
+          <option value="all">All mailboxes</option>
+          {mailboxes.value.map((m) => <option value={m.id}>{m.name}</option>)}
+        </select>
+      )}
+      <ul>
+        {views.map(([label, query]) => (
+          <li><a class={q === query ? "active" : ""} href={href({ view: "mail", mailbox: mb, q: query, thread: null })}>{label}{label === "Inbox" && unread > 0 && <span class="count">{unread}</span>}</a></li>
+        ))}
+        <li><a class={r.view === "drafts" ? "active" : ""} href="#/drafts">Drafts</a></li>
+        <li><a class={r.view === "outbox" ? "active" : ""} href="#/outbox">Outbox</a></li>
+      </ul>
+      {names.length > 0 && <h3>Labels</h3>}
+      <ul>
+        {names.map((l) => {
+          const query = `label:"${l.name}"`;
+          return <li><a class={q === query ? "active" : ""} href={href({ view: "mail", mailbox: mb, q: query, thread: null })}><span class="dot" style={{ background: l.color || "#8a94a6" }} />{l.name}{l.unread > 0 && <span class="count">{l.unread}</span>}</a></li>;
+        })}
+      </ul>
+      <h3>Automation</h3>
+      <ul>
+        <li><a class={r.view === "approvals" ? "active" : ""} href="#/approvals">Approvals{pendingApprovals.value > 0 && <span class="count attention">{pendingApprovals.value}</span>}</a></li>
+        <li><a class={r.view === "rules" ? "active" : ""} href="#/rules">Rules &amp; functions</a></li>
+      </ul>
+      {isAdmin() && (<><h3>Admin</h3><ul>
+        {[["addresses", "Domains & addresses"], ["users", "People"], ["rates", "Rates & limits"], ["costs", "Costs"], ["filters", "Filters"], ["settings", "Settings"], ["audit", "Audit log"]].map(([tab, label]) => (
+          <li><a class={r.view === "admin" && r.tab === tab ? "active" : ""} href={`#/admin/${tab}`}>{label}</a></li>
+        ))}
+      </ul></>)}
+    </nav>
+  );
+}
+
+function SearchBar() {
+  const r = route.value;
+  const current = r.view === "mail" ? r.q : "";
+  const [q, setQ] = useState(current);
+  useEffect(() => setQ(current), [current]);
+  const mb = r.view === "mail" ? r.mailbox : lastList.value.mailbox;
+  return (
+    <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); go({ view: "mail", mailbox: mb, q, thread: null }); }}>
+      <input id="search" type="search" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="Search mail — from:, to:, subject:, label:, has:attachment, is:unread, newer_than:7d" aria-label="Search mail" />
+    </form>
+  );
+}
+
+function Toasts() {
+  return (
+    <div class="toasts" role="status" aria-live="polite">
+      {toasts.value.map((t) => (
+        <div class={`toast ${t.kind}`} key={t.id}>
+          <span>{t.text}</span>
+          {t.action && <button class="link" onClick={() => { t.action!.run(); toasts.value = toasts.value.filter((x) => x.id !== t.id); }}>{t.action.label}</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export const SHORTCUTS: [string, string][] = [["c", "Compose"], ["/", "Search"], ["j / k", "Next / previous conversation"], ["o or Enter", "Open"], ["u", "Back to the list"], ["e", "Archive"], ["#", "Trash"], ["s", "Star"], ["Shift+u", "Mark unread"], ["l", "Label"], ["x", "Select"], ["r / a / f", "Reply / reply all / forward"], ["g i", "Go to inbox"], ["g r", "Go to rules"], ["?", "This help"]];
+
+function Help() {
+  if (!showHelp.value) return null;
+  return (
+    <div class="modal-back" onClick={() => { showHelp.value = false; }}>
+      <div class="modal help" role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+        <h2>Keyboard shortcuts</h2>
+        <dl>{SHORTCUTS.map(([k, v]) => <><dt><kbd>{k}</kbd></dt><dd>{v}</dd></>)}</dl>
+        <button class="btn" onClick={() => { showHelp.value = false; }}>Close</button>
+      </div>
+    </div>
+  );
+}
+
+let pendingG = false;
+function onKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement;
+  if (t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (pendingG) {
+    pendingG = false;
+    if (e.key === "i") go({ view: "mail", mailbox: lastList.value.mailbox, q: "", thread: null });
+    if (e.key === "r") go({ view: "rules", id: null });
+    if (e.key === "a") go({ view: "approvals" });
+    return;
+  }
+  if (e.key === "g") { pendingG = true; setTimeout(() => { pendingG = false; }, 1200); return; }
+  if (e.key === "c") { e.preventDefault(); composeState.value = {}; }
+  else if (e.key === "/") { e.preventDefault(); (document.getElementById("search") as HTMLInputElement | null)?.focus(); }
+  else if (e.key === "?") showHelp.value = !showHelp.value;
+  else if (e.key === "Escape") { showHelp.value = false; }
+  else document.dispatchEvent(new CustomEvent("cm-key", { detail: e.key }));
+}
+
+/** Live updates: one WebSocket per mailbox the user can read. */
+function useLive() {
+  useEffect(() => {
+    const sockets: WebSocket[] = [];
+    let closed = false;
+    const open = (id: string, delay = 1000) => {
+      if (closed) return;
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/live?mailbox=${encodeURIComponent(id)}`);
+      ws.onmessage = (ev) => {
+        try {
+          const e = JSON.parse(ev.data);
+          if (e.type === "hello") return;
+          if (e.type === "message.received" && !e.archived) toast("New mail", "info");
+          if (e.type === "rule.paused") toast(`A rule was paused: ${e.reason}`, "error", { label: "Open", run: () => go({ view: "rules", id: e.id }) }, 10000);
+        } catch { /* ignore */ }
+        listVersion.value++;
+        void refreshSidebar();
+      };
+      ws.onclose = () => setTimeout(() => open(id, Math.min(delay * 2, 30000)), delay);
+      sockets.push(ws);
+    };
+    for (const m of me.value?.mailboxes ?? []) open(m.id);
+    return () => { closed = true; sockets.forEach((s) => s.close()); };
+  }, [me.value?.user_id]);
+}
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    (async () => {
+      authConfig.value = await (await fetch("/auth/config")).json();
+      try {
+        me.value = await call("whoami", {}, { quiet: true });
+        await refreshSidebar();
+      } catch { me.value = null; }
+      setReady(true);
+    })();
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+  useLive();
+  if (!ready) return <div class="loading">Loading…</div>;
+  if (!me.value) return <><SignIn /><Toasts /></>;
+  const r = route.value;
+  return (
+    <div class="shell">
+      <header class="top">
+        <a class="brand" href="#/"><span class="logo" aria-hidden="true" />cloudmail</a>
+        <SearchBar />
+        <div class="who">
+          <button class="link" onClick={() => { showHelp.value = true; }} title="Keyboard shortcuts (?)">?</button>
+          <span title={me.value.role}>{me.value.name}</span>
+          <button class="link" onClick={async () => { await fetch("/auth/signout", { method: "POST", headers: { "x-requested-with": "cloudmail" } }); location.reload(); }}>Sign out</button>
+        </div>
+      </header>
+      <Rail />
+      <main class="main">
+        {r.view === "mail" && <Mail route={r} />}
+        {r.view === "drafts" && <Drafts />}
+        {r.view === "outbox" && <Outbox />}
+        {r.view === "approvals" && <Approvals />}
+        {r.view === "rules" && <Rules id={r.id} />}
+        {r.view === "admin" && (isAdmin() ? <Admin tab={r.tab} /> : <p class="empty">Admins only.</p>)}
+      </main>
+      {composeState.value && <Compose init={composeState.value} />}
+      <Help />
+      <Toasts />
+    </div>
+  );
+}

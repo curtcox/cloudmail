@@ -54,6 +54,8 @@ export function createApp() {
   app.use("*", async (c, next) => {
     c.env.ENVIRONMENT ??= "production";
     await next();
+    // A WebSocket upgrade (101) passed through from a Durable Object has immutable headers.
+    if (c.res.status === 101) return;
     c.res.headers.set("x-content-type-options", "nosniff");
     c.res.headers.set("referrer-policy", "no-referrer");
   });

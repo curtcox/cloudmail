@@ -16,4 +16,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node scripts/generate-costs.mjs --check
       - run: pnpm typecheck
+      - run: pnpm --filter @cloudmail/ui build
       - run: pnpm test
