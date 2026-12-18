@@ -3,6 +3,7 @@ import { ApiError } from "../errors.ts";
 import { adminHandlers } from "./admin.ts";
 import { eventHandlers } from "./events.ts";
 import { costHandlers } from "./costs.ts";
+import { exportHandlers } from "./export.ts";
 import { mailHandlers } from "./mail.ts";
 import { subethaHandlers } from "./subetha.ts";
 import { ruleHandlers } from "./rules.ts";
@@ -19,6 +20,7 @@ export const HANDLERS: Handlers = {
   ...ruleHandlers,
   ...costHandlers,
   ...subethaHandlers,
+  ...exportHandlers,
 };
 
 /** Operations without a handler yet answer 503 not_configured (a test lists them). */
