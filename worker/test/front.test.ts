@@ -97,6 +97,17 @@ describe("fronted mode", () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toContain(": connected");
     await reader.cancel().catch(() => undefined);
     expect((await f.events("mb_nope", person())).status).toBe(404);
+
+    // What the embedded UI's transport sends: everything under /v1, through Front.request.
+    const sse = await f.request(new Request(`https://gateway.example.com/v1/events?mailbox=${mailbox}`, { headers: { accept: "text/event-stream" } }), person());
+    expect(sse.headers.get("content-type")).toBe("text/event-stream");
+    const r2 = sse.body!.getReader();
+    expect(new TextDecoder().decode((await r2.read()).value)).toContain(": connected");
+    await r2.cancel().catch(() => undefined);
+    const viaRest = await f.request(new Request(`https://gateway.example.com/v1/messages/${id}/raw`), person());
+    expect(await viaRest.text()).toContain("Subject: Streamed");
+    const html = await f.request(new Request(`https://gateway.example.com/v1/messages/${id}/html`), person());
+    expect(html.headers.get("content-type")).toContain("text/html");
   });
 
   it("serves only /health over fetch, and Front only when fronted", async () => {

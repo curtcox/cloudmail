@@ -1,5 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
+import { RULE_SCHEMA } from "@cloudmail/spec";
 import { call } from "../api.ts";
+import { JsonLink } from "../link.tsx";
 import { refreshSidebar } from "../app.tsx";
 import { go } from "../router.ts";
 import { listVersion, mailboxes, me, toast } from "../state.ts";
@@ -58,7 +60,7 @@ function NewRule({ onDone }: { onDone: (id: string) => void }) {
           )}
         </div>
       )}
-      {mode === "rule" && (<div><p class="muted small">See <a href="/v1/schemas/rule.json" target="_blank">the rule schema</a>.</p><textarea class="code" rows={14} value={json} onInput={(e) => setJson((e.target as HTMLTextAreaElement).value)} /><button class="btn primary" onClick={create}>Create as draft</button></div>)}
+      {mode === "rule" && (<div><p class="muted small">See <JsonLink value={RULE_SCHEMA} path="/v1/schemas/rule.json">the rule schema</JsonLink>.</p><textarea class="code" rows={14} value={json} onInput={(e) => setJson((e.target as HTMLTextAreaElement).value)} /><button class="btn primary" onClick={create}>Create as draft</button></div>)}
       {mode === "function" && (
         <div>
           <label class="row">Name <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>

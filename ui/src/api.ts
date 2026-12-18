@@ -1,8 +1,12 @@
-// The UI talks to the same operations as agents, through the spec's client.
+// The UI talks to the same operations as agents, through the spec's client and the transport.
 import { CloudmailError, createClient } from "@cloudmail/spec";
 import { toast } from "./state.ts";
+import { send } from "./transport.ts";
 
-export const client = createClient({ baseUrl: location.origin, credentials: "same-origin" });
+const ORIGIN = "https://cloudmail.invalid";
+
+// The client builds absolute URLs; the transport takes cloudmail paths.
+export const client = createClient({ baseUrl: ORIGIN, fetch: ((url: string, init?: RequestInit) => send(url.slice(ORIGIN.length), init)) as typeof fetch });
 
 /** Call an operation; show its error as a toast and rethrow. */
 export async function call<T = any>(name: string, input: Record<string, unknown> = {}, opts: { dryRun?: boolean; quiet?: boolean } = {}): Promise<T> {
@@ -15,7 +19,7 @@ export async function call<T = any>(name: string, input: Record<string, unknown>
 }
 
 export async function fetchText(path: string): Promise<{ text: string; headers: Headers }> {
-  const r = await fetch(path, { credentials: "same-origin" });
+  const r = await send(path);
   return { text: await r.text(), headers: r.headers };
 }
 

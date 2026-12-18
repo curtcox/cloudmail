@@ -2,6 +2,8 @@
 //   #/m/<mailbox|all>/q/<query>   a mail view or search
 //   #/m/<mailbox|all>/t/<thread>  a conversation
 //   #/drafts  #/outbox  #/approvals  #/rules[/<id>]  #/admin/<tab>
+// Embedded in a host page, the same routes are paths under the host's base path
+// (`/mail/m/all/q/…`), so the UI doesn't take over the host's fragment.
 import { signal } from "@preact/signals";
 
 export type Route =
@@ -11,7 +13,7 @@ export type Route =
   | { view: "admin"; tab: string };
 
 export function parse(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const parts = hash.replace(/^#?\/?/, "").split("/").map(decodeURIComponent);
   const [a, b, c, d] = parts;
   if (a === "drafts" || a === "outbox" || a === "approvals") return { view: a };
   if (a === "rules") return { view: "rules", id: b || null };
@@ -20,19 +22,64 @@ export function parse(hash: string): Route {
   return { view: "mail", mailbox: "all", q: "", thread: null };
 }
 
-export function href(r: Route): string {
+function routePath(r: Route): string {
   switch (r.view) {
-    case "mail": return `#/m/${encodeURIComponent(r.mailbox)}/${r.thread ? `t/${encodeURIComponent(r.thread)}` : `q/${encodeURIComponent(r.q)}`}`;
-    case "rules": return r.id ? `#/rules/${encodeURIComponent(r.id)}` : "#/rules";
-    case "admin": return `#/admin/${r.tab}`;
-    default: return `#/${r.view}`;
+    case "mail": return `/m/${encodeURIComponent(r.mailbox)}/${r.thread ? `t/${encodeURIComponent(r.thread)}` : `q/${encodeURIComponent(r.q)}`}`;
+    case "rules": return r.id ? `/rules/${encodeURIComponent(r.id)}` : "/rules";
+    case "admin": return `/admin/${r.tab}`;
+    default: return `/${r.view}`;
   }
 }
 
+/** null: hash routes. A string: path routes under that base (empty for the host's root). */
+let base: string | null = null;
+
+export function href(r: Route): string {
+  return base === null ? `#${routePath(r)}` : `${base}${routePath(r)}`;
+}
+
+/** The route for a path under the base, or null when the path is outside it. */
+export function parsePath(pathname: string, basePath: string): Route | null {
+  if (basePath && pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return null;
+  return parse(pathname.slice(basePath.length));
+}
+
 const hasWindow = typeof location !== "undefined";
-export const route = signal<Route>(parse(hasWindow ? location.hash : ""));
-if (hasWindow) addEventListener("hashchange", () => { route.value = parse(location.hash); });
-export const go = (r: Route) => { location.hash = href(r); };
+const current = (): Route => (base === null ? parse(hasWindow ? location.hash : "") : parsePath(location.pathname, base) ?? parse(""));
+export const route = signal<Route>(hasWindow ? parse(location.hash) : parse(""));
+
+export function go(r: Route) {
+  if (base === null) { location.hash = href(r); return; }
+  history.pushState(null, "", href(r));
+  route.value = r;
+}
+
+let stop: (() => void) | null = null;
+
+/**
+ * Start following the URL: the fragment standalone, or paths under basePath when embedded. Links
+ * the UI renders under the base are handled without a page load. Returns a function that stops.
+ */
+export function startRouting(root: HTMLElement | ShadowRoot | Document, basePath: string | null): () => void {
+  stop?.();
+  base = basePath;
+  route.value = current();
+  const onChange = () => { route.value = current(); };
+  const onClick = (e: Event) => {
+    const me = e as MouseEvent;
+    if (base === null || me.defaultPrevented || me.button !== 0 || me.metaKey || me.ctrlKey || me.shiftKey || me.altKey) return;
+    const a = (e.composedPath() as Element[]).find((n) => n instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
+    if (!a || a.target || a.hasAttribute("download") || a.origin !== location.origin) return;
+    const r = parsePath(a.pathname, base);
+    if (!r) return;
+    e.preventDefault();
+    go(r);
+  };
+  addEventListener(base === null ? "hashchange" : "popstate", onChange);
+  root.addEventListener("click", onClick);
+  stop = () => { removeEventListener("hashchange", onChange); removeEventListener("popstate", onChange); root.removeEventListener("click", onClick); stop = null; };
+  return stop;
+}
 
 /** The last mail list the user looked at, so a thread can go back to it. */
 export const lastList = signal<{ mailbox: string; q: string }>({ mailbox: "all", q: "" });

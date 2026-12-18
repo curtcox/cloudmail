@@ -17,7 +17,8 @@ worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mod
            src/providers (Cloudflare API, DNS, email, AI: every vendor behind an adapter),
            src/durable (HubDO live events, LimiterDO throttles), migrations/ (D1), test/ (Miniflare)
 ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vite into worker/public;
-           public/_headers sets the app's CSP
+           public/_headers sets the app's CSP. src/embed.tsx is mount() for a gateway's page
+           (build:embed → dist-embed/); every request goes through src/transport.ts
 cli/       cloudmail CLI (generated from the operation list), `cloudmail instance render`
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
@@ -67,7 +68,10 @@ and read what would have been sent at `/dev/outbox`.
 - **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
   unchecked; private hosts are refused (`isPrivateHost`).
 - **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private
-  endpoints for the UI. After changing it, run `pnpm dev` and check the page in a browser.
+  endpoints for the UI. Every request goes through `send()` in `ui/src/transport.ts` (never a
+  bare `fetch`, `<img>` or link to `/v1/`), so the embedded UI works behind a gateway. After
+  changing it, run `pnpm dev` and check the page in a browser (and `ui/embed-demo/` for the
+  embedded UI).
 - Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.
 - **Migrations** are new files in `worker/migrations/` that only add tables and columns; list
   each under the unreleased version in `CHANGELOG.md` (a test checks).

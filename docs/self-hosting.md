@@ -227,6 +227,58 @@ The first call with the `FRONTED_OWNER` subject makes that person
 the owner; add others with `add_user`. Read *Fronted mode: what Front trusts* in
 [security.md](security.md) before you deploy.
 
+### Embedding the UI
+
+A fronted instance serves no pages. The gateway's own page can host the mail UI instead. A
+release build of a fronted environment writes it to `embed/cloudmail-ui.js` (one ES module with
+its styles; `pnpm --filter @cloudmail/ui run build:embed` writes it to `ui/dist-embed/`). Serve it
+from the gateway and mount it into an element:
+
+```html
+<div id="mail" style="height: 100vh"></div>
+<script type="module">
+  import { mount } from "/static/cloudmail-ui.js";
+  mount(document.getElementById("mail"), {
+    // A fetch your page authorizes. It gets cloudmail paths (`/v1/…`) and returns cloudmail's
+    // response; your gateway passes them to Front.request with the person's assertion.
+    transport: (path, init) => fetch(`/mail-api${path}`, { ...init, headers: { ...init?.headers, authorization: `Bearer ${token}` } }),
+    basePath: "/mail",
+  });
+</script>
+```
+
+- **Everything goes through the transport.** That covers operations, message HTML, remote
+  images (fetched through it and inlined as `data:` URLs), attachments, raw messages and exports
+  (saved as blobs), and live events (Server-Sent Events read with `fetch`). The UI makes no
+  request of its own, so a gateway that authorizes by header works, and there is no sign-in or
+  sign-out screen.
+- **Routes are paths under `basePath`.** For example, `/mail/m/all/t/<thread>`. Serve your page
+  for every path under it, and load the script by an absolute URL so deep links work.
+- **Styles stay apart.** The UI renders in a shadow root inside the element, so your page's CSS
+  and the UI's don't affect each other. Give the element a height. Keyboard shortcuts work while
+  focus is in the UI.
+- **One UI per page.** `mount` returns `{ unmount() }`. Pass `webmcp: true` to offer the
+  operations to an in-page agent.
+
+The host page's Content-Security-Policy must allow the following:
+
+```
+script-src 'self';            # wherever you serve cloudmail-ui.js
+style-src 'self' 'unsafe-inline';
+img-src 'self' data:;
+font-src 'self' data:;
+connect-src 'self';           # wherever the transport sends
+frame-src 'self';
+```
+
+The UI's stylesheet is a `<style>` element in its shadow root. A message is shown in a sandboxed
+`srcdoc` frame (scripts, forms and same-origin are off), and that frame inherits your page's
+policy. So the inline styles of mail need `'unsafe-inline'` in `style-src`, and inlined images
+and fonts need `data:`. The frame adds a stricter policy of its own, which loads nothing else.
+Nothing needs `'unsafe-eval'`, inline scripts or WebSockets. `ui/embed-demo/` is a working host
+page. Run `pnpm dev` and `pnpm --filter @cloudmail/ui dev`, sign in at
+http://localhost:8787, then open http://localhost:5173/embed-demo/.
+
 ## Event sink (optional)
 
 To keep audit entries and mailbox events in your own systems, add an `events` entry to an

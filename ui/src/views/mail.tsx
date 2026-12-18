@@ -1,5 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { call, fetchText } from "../api.ts";
+import { FileLink } from "../link.tsx";
+import { config, inlineProxiedImages, send } from "../transport.ts";
 import { refreshSidebar } from "../app.tsx";
 import { go, href, lastList, type Route } from "../router.ts";
 import { replyInit } from "../reply.ts";
@@ -107,12 +109,18 @@ function HtmlBody({ id }: { id: string }) {
   const [images, setImages] = useState(false);
   useEffect(() => {
     // A srcdoc frame doesn't get the response's CSP header, so the same policy goes in as a meta tag:
-    // nothing loads except inline styles and images through this instance's signed proxy.
-    const csp = `default-src 'none'; img-src data: ${location.origin}/v1/image-proxy; style-src 'unsafe-inline'; font-src data:; form-action 'none'`;
-    fetchText(`/v1/messages/${id}/html${images ? "?images=true" : ""}`).then(({ text, headers }) => {
+    // nothing loads except inline styles and images through this instance's signed proxy. Embedded,
+    // the proxy is behind the host's transport, so images are fetched through it and inlined, and
+    // the frame loads nothing at all.
+    const csp = `default-src 'none'; img-src data:${config.embedded ? "" : ` ${location.origin}/v1/image-proxy`}; style-src 'unsafe-inline'; font-src data:; form-action 'none'`;
+    let live = true;
+    fetchText(`/v1/messages/${id}/html${images ? "?images=true" : ""}`).then(async ({ text: fetched, headers }) => {
+      const text = config.embedded ? await inlineProxiedImages(fetched, send) : fetched;
+      if (!live) return;
       setDoc(`<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d2433;word-wrap:break-word}img{max-width:100%;height:auto}</style>${text}`);
-      setBlocked(headers.get("x-blocked-images") === "1");
+      setBlocked(headers.get("x-blocked-images") !== "0" && headers.get("x-blocked-images") !== null);
     });
+    return () => { live = false; };
   }, [id, images]);
   if (doc === null) return <div class="loading">Loading…</div>;
   return (
@@ -143,13 +151,13 @@ function MessageView({ m, open, onToggle, onReply }: { m: Msg; open: boolean; on
           {m.has_html && <div class="viewtoggle small"><button class={`link ${html ? "on" : ""}`} onClick={() => setHtml(true)}>Formatted</button> · <button class={`link ${!html ? "on" : ""}`} onClick={() => setHtml(false)}>Plain text</button></div>}
           {html ? <HtmlBody id={m.id} /> : <pre class="plain">{m.text}</pre>}
           {m.attachments.length > 0 && (
-            <ul class="attachments">{m.attachments.map((a) => <li><a href={a.url} download={a.filename}>📎 {a.filename}</a> <span class="muted small">{size(a.size)}</span></li>)}</ul>
+            <ul class="attachments">{m.attachments.map((a) => <li><FileLink path={a.url} filename={a.filename}>📎 {a.filename}</FileLink> <span class="muted small">{size(a.size)}</span></li>)}</ul>
           )}
           <div class="actions">
             <button class="btn small" onClick={() => onReply(m, "reply")}>Reply</button>
             {(m.to.length + m.cc.length > 1) && <button class="btn small" onClick={() => onReply(m, "all")}>Reply all</button>}
             <button class="btn small" onClick={() => onReply(m, "forward")}>Forward</button>
-            <a class="btn small subtle" href={`/v1/messages/${m.id}/raw`} target="_blank" rel="noreferrer">Original</a>
+            <FileLink class="btn small subtle" path={`/v1/messages/${m.id}/raw`} filename={`${m.id}.eml`} title="Download the original message">Original</FileLink>
           </div>
         </>
       )}

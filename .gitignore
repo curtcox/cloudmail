@@ -8,3 +8,4 @@ worker/public/
 test-results/
 playwright-report/
 build/
+dist-embed/

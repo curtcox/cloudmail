@@ -1,8 +1,9 @@
 // pnpm run build --instance <file> --env <name> --out <dir>
 // A release build for one environment of an instance (PLAN §2.1): the bundled Worker, the UI
-// assets, the D1 migrations and a Wrangler config that deploys exactly these files, plus
-// BUILD.json with the version, commit and a hash of every file. The same commit and instance file
-// give the same files, so an operator can pin a commit and check what they deploy.
+// assets (or, fronted, the embeddable UI for the gateway's page), the D1 migrations and a
+// Wrangler config that deploys exactly these files, plus BUILD.json with the version, commit and
+// a hash of every file. The same commit and instance file give the same files, so an operator can
+// pin a commit and check what they deploy.
 // Without --instance it builds the workspace packages (the UI).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,6 +36,10 @@ export function build(instance: string, env: string, out: string): BuildResult {
   if (!fronted) {
     run("pnpm", ["--filter", "@cloudmail/ui", "build"]);
     cpSync(join(REPO_ROOT, "worker/public"), join(dir, "assets"), { recursive: true });
+  } else {
+    // Fronted instances serve no UI; the gateway's page hosts the embeddable one (embed/cloudmail-ui.js).
+    run("pnpm", ["--filter", "@cloudmail/ui", "run", "build:embed"]);
+    cpSync(join(REPO_ROOT, "ui/dist-embed"), join(dir, "embed"), { recursive: true });
   }
   run("pnpm", ["--filter", "@cloudmail/worker", "exec", "wrangler", "deploy", "--dry-run", "--config", sourceConfig, "--outdir", join(dir, "worker")]);
   rmSync(join(dir, "worker/README.md"), { force: true });

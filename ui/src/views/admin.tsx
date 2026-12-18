@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
+import { FileLink } from "../link.tsx";
 import { refreshSidebar } from "../app.tsx";
 import { listVersion, toast } from "../state.ts";
 import { when } from "./mail.tsx";
@@ -309,7 +310,7 @@ function Settings() {
       </div>
       <div class="card">
         <h2>Export</h2>
-        <p class="small">Your data is yours. <a href="/v1/export" download="cloudmail-export.json">Download everything but the messages as JSON</a>; it links an mbox file for each mailbox.</p>
+        <p class="small">Your data is yours. <FileLink path="/v1/export" filename="cloudmail-export.json">Download everything but the messages as JSON</FileLink>; it links an mbox file for each mailbox.</p>
       </div>
     </>
   );

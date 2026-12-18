@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call } from "../api.ts";
-import { composeState, listVersion, mailboxes, toast } from "../state.ts";
+import { composeState, listVersion, mailboxes, toast, ui } from "../state.ts";
 
 interface Fields { draft_id?: string; id?: string; mailbox?: string; from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; in_reply_to?: string; forward_of?: string }
 
@@ -38,7 +38,7 @@ export function Compose({ init }: { init: Fields }) {
   };
 
   useEffect(() => { dirty.current = true; const t = setTimeout(() => void save(), 2500); return () => clearTimeout(t); }, [from, to, cc, bcc, subject, text]);
-  useEffect(() => { dirty.current = false; (init.to?.length ? body.current : document.getElementById("compose-to"))?.focus(); if (init.in_reply_to) body.current?.setSelectionRange(0, 0); }, []);
+  useEffect(() => { dirty.current = false; (init.to?.length ? body.current : ui.root.getElementById("compose-to"))?.focus(); if (init.in_reply_to) body.current?.setSelectionRange(0, 0); }, []);
 
   const close = async () => { await save(); composeState.value = null; listVersion.value++; };
   const discard = async () => { if (draftId) await call("delete_draft", { id: draftId }, { quiet: true }).catch(() => {}); composeState.value = null; listVersion.value++; };

@@ -5,7 +5,8 @@ import { Compose } from "./views/compose.tsx";
 import { Mail, Drafts, Outbox } from "./views/mail.tsx";
 import { Approvals, Rules } from "./views/rules.tsx";
 import { go, href, lastList, route } from "./router.ts";
-import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts } from "./state.ts";
+import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
+import { config, followEvents, send } from "./transport.ts";
 
 export async function refreshSidebar() {
   const [mb, lb, ap] = await Promise.all([call("list_mailboxes", {}, { quiet: true }), call("list_labels", {}, { quiet: true }), call("list_approvals", {}, { quiet: true }).catch(() => ({ approvals: [] }))]);
@@ -19,7 +20,7 @@ function SignIn() {
   const cfg = authConfig.value;
   const local = async (e: Event) => {
     e.preventDefault();
-    const r = await fetch("/auth/local", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "cloudmail" }, body: JSON.stringify({ name }) });
+    const r = await send("/auth/local", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "cloudmail" }, body: JSON.stringify({ name }) });
     if (r.ok) location.reload(); else toast((await r.json()).error?.message ?? "sign-in failed", "error");
   };
   return (
@@ -61,8 +62,8 @@ function Rail() {
         {views.map(([label, query]) => (
           <li><a class={q === query ? "active" : ""} href={href({ view: "mail", mailbox: mb, q: query, thread: null })}>{label}{label === "Inbox" && unread > 0 && <span class="count">{unread}</span>}</a></li>
         ))}
-        <li><a class={r.view === "drafts" ? "active" : ""} href="#/drafts">Drafts</a></li>
-        <li><a class={r.view === "outbox" ? "active" : ""} href="#/outbox">Outbox</a></li>
+        <li><a class={r.view === "drafts" ? "active" : ""} href={href({ view: "drafts" })}>Drafts</a></li>
+        <li><a class={r.view === "outbox" ? "active" : ""} href={href({ view: "outbox" })}>Outbox</a></li>
       </ul>
       {names.length > 0 && <h3>Labels</h3>}
       <ul>
@@ -73,12 +74,12 @@ function Rail() {
       </ul>
       <h3>Automation</h3>
       <ul>
-        <li><a class={r.view === "approvals" ? "active" : ""} href="#/approvals">Approvals{pendingApprovals.value > 0 && <span class="count attention">{pendingApprovals.value}</span>}</a></li>
-        <li><a class={r.view === "rules" ? "active" : ""} href="#/rules">Rules &amp; functions</a></li>
+        <li><a class={r.view === "approvals" ? "active" : ""} href={href({ view: "approvals" })}>Approvals{pendingApprovals.value > 0 && <span class="count attention">{pendingApprovals.value}</span>}</a></li>
+        <li><a class={r.view === "rules" ? "active" : ""} href={href({ view: "rules", id: null })}>Rules &amp; functions</a></li>
       </ul>
       {isAdmin() && (<><h3>Admin</h3><ul>
-        {[["addresses", "Domains & addresses"], ["users", "People"], ["rates", "Rates & limits"], ["costs", "Costs"], ["filters", "Filters"], ["settings", "Settings"], ["audit", "Audit log"]].map(([tab, label]) => (
-          <li><a class={r.view === "admin" && r.tab === tab ? "active" : ""} href={`#/admin/${tab}`}>{label}</a></li>
+        {([["addresses", "Domains & addresses"], ["users", "People"], ["rates", "Rates & limits"], ["costs", "Costs"], ["filters", "Filters"], ["settings", "Settings"], ["audit", "Audit log"]] as [string, string][]).map(([tab, label]) => (
+          <li><a class={r.view === "admin" && r.tab === tab ? "active" : ""} href={href({ view: "admin", tab })}>{label}</a></li>
         ))}
       </ul></>)}
     </nav>
@@ -128,8 +129,11 @@ function Help() {
 
 let pendingG = false;
 function onKey(e: KeyboardEvent) {
-  const t = e.target as HTMLElement;
-  if (t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  // composedPath: inside a shadow root (embedded), e.target is the host element, not the input.
+  const t = e.composedPath()[0] as HTMLElement;
+  if (!(t instanceof Element) || t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  // Embedded, only keys typed inside the mail UI are its shortcuts.
+  if (config.embedded && !e.composedPath().includes(ui.host)) return;
   if (pendingG) {
     pendingG = false;
     if (e.key === "i") go({ view: "mail", mailbox: lastList.value.mailbox, q: "", thread: null });
@@ -139,47 +143,73 @@ function onKey(e: KeyboardEvent) {
   }
   if (e.key === "g") { pendingG = true; setTimeout(() => { pendingG = false; }, 1200); return; }
   if (e.key === "c") { e.preventDefault(); composeState.value = {}; }
-  else if (e.key === "/") { e.preventDefault(); (document.getElementById("search") as HTMLInputElement | null)?.focus(); }
+  else if (e.key === "/") { e.preventDefault(); (ui.root.getElementById("search") as HTMLInputElement | null)?.focus(); }
   else if (e.key === "?") showHelp.value = !showHelp.value;
   else if (e.key === "Escape") { showHelp.value = false; }
   else document.dispatchEvent(new CustomEvent("cm-key", { detail: e.key }));
 }
 
-/** Live updates: one WebSocket per mailbox the user can read. */
+function onLiveEvent(data: string) {
+  try {
+    const e = JSON.parse(data);
+    if (e.type === "hello") return;
+    if (e.type === "message.received" && !e.archived) toast("New mail", "info");
+    if (e.type === "rule.paused") toast(`A rule was paused: ${e.reason}`, "error", { label: "Open", run: () => go({ view: "rules", id: e.id }) }, 10000);
+  } catch { /* ignore */ }
+  listVersion.value++;
+  void refreshSidebar();
+}
+
+/**
+ * Live updates, one stream per mailbox the user can read: a WebSocket standalone, or Server-Sent
+ * Events read with fetch through the transport when embedded (a gateway can't authorize a socket).
+ */
 function useLive() {
   useEffect(() => {
+    const ids = (me.value?.mailboxes ?? []).map((m) => m.id);
+    if (config.embedded) {
+      const ctl = new AbortController();
+      for (const id of ids) void followEvents(`/v1/events?mailbox=${encodeURIComponent(id)}`, onLiveEvent, ctl.signal);
+      return () => ctl.abort();
+    }
     const sockets: WebSocket[] = [];
     let closed = false;
     const open = (id: string, delay = 1000) => {
       if (closed) return;
       const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/live?mailbox=${encodeURIComponent(id)}`);
-      ws.onmessage = (ev) => {
-        try {
-          const e = JSON.parse(ev.data);
-          if (e.type === "hello") return;
-          if (e.type === "message.received" && !e.archived) toast("New mail", "info");
-          if (e.type === "rule.paused") toast(`A rule was paused: ${e.reason}`, "error", { label: "Open", run: () => go({ view: "rules", id: e.id }) }, 10000);
-        } catch { /* ignore */ }
-        listVersion.value++;
-        void refreshSidebar();
-      };
+      ws.onmessage = (ev) => onLiveEvent(String(ev.data));
       ws.onclose = () => setTimeout(() => open(id, Math.min(delay * 2, 30000)), delay);
       sockets.push(ws);
     };
-    for (const m of me.value?.mailboxes ?? []) open(m.id);
+    for (const id of ids) open(id);
     return () => { closed = true; sockets.forEach((s) => s.close()); };
   }, [me.value?.user_id]);
 }
 
+/** Embedded, there is no sign-in here: the host signs people in. */
+function NotConnected({ reason }: { reason: string }) {
+  return (
+    <div class="signin">
+      <div class="signin-card">
+        <h1><span class="logo" aria-hidden="true" /> cloudmail</h1>
+        <p>Mail isn't available here right now.</p>
+        <p class="muted small">{reason}</p>
+        <button class="btn" onClick={() => location.reload()}>Try again</button>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState("");
   useEffect(() => {
     (async () => {
-      authConfig.value = await (await fetch("/auth/config")).json();
+      if (!config.embedded) authConfig.value = await (await send("/auth/config")).json();
       try {
         me.value = await call("whoami", {}, { quiet: true });
         await refreshSidebar();
-      } catch { me.value = null; }
+      } catch (e) { me.value = null; setFailure(e instanceof Error ? e.message : String(e)); }
       setReady(true);
     })();
     addEventListener("keydown", onKey);
@@ -187,17 +217,17 @@ export function App() {
   }, []);
   useLive();
   if (!ready) return <div class="loading">Loading…</div>;
-  if (!me.value) return <><SignIn /><Toasts /></>;
+  if (!me.value) return <>{config.embedded ? <NotConnected reason={failure} /> : <SignIn />}<Toasts /></>;
   const r = route.value;
   return (
     <div class="shell">
       <header class="top">
-        <a class="brand" href="#/"><span class="logo" aria-hidden="true" />cloudmail</a>
+        <a class="brand" href={href({ view: "mail", mailbox: "all", q: "", thread: null })}><span class="logo" aria-hidden="true" />cloudmail</a>
         <SearchBar />
         <div class="who">
           <button class="link" onClick={() => { showHelp.value = true; }} title="Keyboard shortcuts (?)">?</button>
           <span title={me.value.role}>{me.value.name}</span>
-          <button class="link" onClick={async () => { await fetch("/auth/signout", { method: "POST", headers: { "x-requested-with": "cloudmail" } }); location.reload(); }}>Sign out</button>
+          {!config.embedded && <button class="link" onClick={async () => { await send("/auth/signout", { method: "POST", headers: { "x-requested-with": "cloudmail" } }); location.reload(); }}>Sign out</button>}
         </div>
       </header>
       <Rail />

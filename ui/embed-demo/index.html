@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The CSP a host page needs for the embedded UI (docs/self-hosting.md, "Embedding the UI"). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws:; frame-src 'self'; object-src 'none'; base-uri 'self'" />
+    <title>Host page (embedded cloudmail demo)</title>
+    <style>
+      body { margin: 0; font: 14px system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+      header { padding: 8px 16px; background: #222; color: #eee; display: flex; gap: 16px; align-items: center; }
+      header b { color: #fc6; }
+      /* Host styles that would clash with the UI's if it weren't in a shadow root. */
+      .btn { background: hotpink !important; }
+      #mail { min-height: 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>Host page</b>
+      <span>cloudmail mounted below under <code>/embed-demo</code>; requests through the transport: <output id="count">0</output></span>
+    </header>
+    <div id="mail"></div>
+    <script type="module" src="/embed-demo/demo.ts"></script>
+  </body>
+</html>

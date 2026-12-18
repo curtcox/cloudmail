@@ -10,8 +10,9 @@ deploy from its tag (`v<version>`).
 The first version: receive and read, send, automation (REST, MCP, WebMCP, CLI), admin, rules and
 functions, costs, SubEtha, hardening (PLAN §13, phases 0 to 8), and from phase 9 so far:
 instance files and release builds, capture instances, operation scopes, tighten-only limits,
-the event sink, card-number redaction, fronted mode (a `Front` entrypoint for gateways) and
-`@cloudmail/spec` as an installable package, attached to each release.
+the event sink, card-number redaction, fronted mode (a `Front` entrypoint for gateways),
+`@cloudmail/spec` as an installable package attached to each release, and the embeddable UI
+(`mount(element, { transport, basePath })`).
 
 Migrations:
 

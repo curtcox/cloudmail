@@ -23,3 +23,9 @@ export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast
 }
 
 export const isAdmin = () => me.value?.role === "owner" || me.value?.role === "admin";
+
+/** Where the UI is rendered: the document standalone, a shadow root when embedded. */
+export const ui: { root: Document | ShadowRoot; host: EventTarget } = {
+  root: typeof document === "undefined" ? (undefined as never) : document,
+  host: typeof document === "undefined" ? (undefined as never) : document,
+};
