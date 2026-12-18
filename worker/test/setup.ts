@@ -1,0 +1,13 @@
+import { applyD1Migrations, env, type D1Migration } from "cloudflare:test";
+import { beforeEach } from "vitest";
+import { clearSettingsCache } from "../src/settings.ts";
+
+const e = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migration[] };
+await applyD1Migrations(e.DB, e.TEST_MIGRATIONS);
+
+const TABLES = ["settings", "users", "invites", "sessions", "signin_states", "credentials", "domains", "mailboxes", "mailbox_members", "addresses", "threads", "messages", "message_fts", "labels", "message_labels", "contacts", "drafts", "outbox", "approvals", "suppressions", "rules", "rule_versions", "function_store", "traces", "intents", "filters", "limits", "paused", "meters", "cost_snapshots", "send_events", "audit", "idempotency", "webhooks", "mirrors", "mirror_threads"];
+
+beforeEach(async () => {
+  await e.DB.batch(TABLES.filter((t) => t !== "settings").map((t) => e.DB.prepare(`DELETE FROM ${t}`)).concat([e.DB.prepare("DELETE FROM settings WHERE key != 'instance_secret'")]));
+  clearSettingsCache();
+});

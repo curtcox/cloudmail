@@ -1,0 +1,78 @@
+// Bindings and variables (wrangler.jsonc). Optional bindings are absent in local mode.
+export interface Env {
+  DB: D1Database;
+  MAIL: R2Bucket;
+  ASSETS?: Fetcher;
+  INBOUND: Queue<InboundJob>;
+  OUTBOUND: Queue<OutboundJob>;
+  TASKS: Queue<TaskJob>;
+  HUB: DurableObjectNamespace;
+  LIMITER: DurableObjectNamespace;
+  /** Worker Loader for sandboxed user functions (PLAN §7.2). */
+  LOADER?: WorkerLoader;
+  /** Cloudflare Email Service binding (production). */
+  EMAIL?: SendEmailBinding;
+  AI?: Ai;
+
+  ENVIRONMENT: "local" | "production" | "test" | string;
+  PUBLIC_URL: string;
+  EMAIL_PROVIDER?: "cloudflare" | "capture" | string;
+  AI_PROVIDER?: "workers" | "stub" | "none" | string;
+  AI_MODEL?: string;
+  DBA_ISSUER?: string;
+  /** Test/local only: JSON JWKS standing in for the issuer's keys. */
+  DBA_JWKS?: string;
+  DBA_STATUS_TTL?: string;
+  CF_ACCOUNT_ID?: string;
+  /** Secret: Cloudflare API token (Email Routing edit, DNS read, Billing read, Analytics read). */
+  CF_API_TOKEN?: string;
+  CF_API_BASE?: string;
+  /** The deployed Worker name, for the Email Routing catch-all (default "cloudmail"). */
+  WORKER_NAME?: string;
+  /** Secret: SubEtha token (or use a DBA grant) for publishing. */
+  SUBETHA_TOKEN?: string;
+  SUBETHA_URL?: string;
+  /** Secret: signs SubEtha inbound webhooks (Standard Webhooks, whsec_…). */
+  SUBETHA_WEBHOOK_SECRET?: string;
+  /** Test only: lets tests run queue consumers synchronously. */
+  SYNC_QUEUES?: string;
+}
+
+/** Minimal shape of the Email Service binding's structured send (PLAN §3). */
+export interface SendEmailBinding {
+  send(message: unknown): Promise<{ messageId?: string } | void>;
+}
+
+/** Minimal shape of the Worker Loader binding. */
+export interface WorkerLoader {
+  get(id: string, getCode: () => Promise<WorkerCode> | WorkerCode): { getEntrypoint(name?: string): Fetcher };
+}
+export interface WorkerCode {
+  compatibilityDate: string;
+  mainModule: string;
+  modules: Record<string, string | { js: string } | { text: string } | { json: unknown }>;
+  globalOutbound?: Fetcher | null;
+  env?: Record<string, unknown>;
+  limits?: { cpuMs?: number; subRequests?: number };
+}
+
+export interface InboundJob {
+  kind: "inbound";
+  rawKey: string;
+  envelopeFrom: string;
+  recipient: string;
+  addressId: string;
+  size: number;
+  receivedAt: number;
+}
+
+export interface OutboundJob {
+  kind: "send";
+  outboxId: string;
+}
+
+export type TaskJob =
+  | { kind: "webhook"; url: string; body: string; secret?: string; ruleId?: string; intentId?: string; webhookId?: string; attempt?: number }
+  | { kind: "subetha"; topic: string; title?: string; message: string; priority?: number; click?: string; intentId?: string }
+  | { kind: "send_event"; event: Record<string, unknown> }
+  | { kind: "mirror"; mirrorId: string; messageId: string };

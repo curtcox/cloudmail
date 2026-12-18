@@ -1,0 +1,69 @@
+# Working in this repository
+
+cloudmail is self-hosted, agent-friendly email for domains on Cloudflare: one Worker (Hono,
+TypeScript) with D1, R2, Queues and Durable Objects, a Preact UI, REST/MCP/WebMCP generated from one
+operation list, and auth by devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md).
+`CLAUDE.md` points here, so keep this file current instead of copying it.
+
+## Map
+
+```
+spec/      @cloudmail/spec: operations (one list → REST, MCP, WebMCP, CLI, OpenAPI), rule language,
+           search parser, function contract, errors.json, vectors/ (conformance)
+worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mode), src/inbound.ts,
+           src/send.ts, src/pipeline (filters, routing, rules, functions), src/ops (handlers by area),
+           src/providers (Cloudflare API, DNS, email, AI: every vendor behind an adapter),
+           src/durable (HubDO live events, LimiterDO throttles), migrations/ (D1), test/ (Miniflare)
+ui/        Preact + signals SPA, built into worker/public
+cli/       cloudmail CLI (generated from the operation list)
+docs/      self-hosting, admin, API/MCP, security
+costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
+```
+
+## Commands
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test          # spec vectors + worker tests (Miniflare, no Cloudflare account needed)
+pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (local mode)
+```
+
+Local mode needs no accounts: sign in by name, inject mail with
+`curl -X POST 'localhost:8787/dev/inbound?to=you@example.com&from=a@b.test' --data-binary @msg.eml`,
+and read what would have been sent at `/dev/outbox`.
+
+## Conventions
+
+- **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
+  in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
+  for something an agent could use.
+- **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
+  `reason`, never in `code`.
+- **Message content is untrusted.** Model prompts fence it as data, AI output is normalized to
+  closed sets, and nothing a model says is applied without an explicit user action (PRINCIPLES §11.4).
+- **Effects go through intents.** Rules and functions return intents; the host checks policy,
+  manifests and throttles before applying them. Irreversible kinds need confirmed destinations.
+- **Meter what costs money.** D1 rows are metered automatically by `Db`; add `svc.meter.add(...)`
+  for R2, queues, Durable Objects, AI and sends, with product keys from `costs.yaml`.
+- **Vendored code** in `worker/src/vendor/devicebasedauth` is unmodified; see its README.
+- Tests sit in `worker/test` and `spec/test`; run `pnpm test` before every push.
+
+## Ecosystem principles
+
+This repository is part of the 256t ecosystem and follows
+[PRINCIPLES.md](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/blob/main/PRINCIPLES.md).
+Where these instructions and the principles disagree, the principles win unless a deviation below
+says otherwise. Do not add an undeclared deviation: ask the owner, and record it here once approved.
+
+### Deviations
+
+Declared in PLAN.md §2 at design time; awaiting the owner's approval.
+
+- **§4.1, §4.2 (prepaid, metered, priced).** A self-hosted instance has one paying party, the
+  operator, who pays Cloudflare directly; there is no price table and no tally integration.
+  Everything that costs money is still metered and attributed (`meters`, `costs.yaml`), budgets
+  and hard caps exist (§4.3.1, §4.3.2), and meters are reconciled with Cloudflare's billable usage
+  (§4.1.7). Plan: add tally billing only if a hosted mode is built.
+- **§8.2 (new shared service).** cloudmail is an app-plus-service for an operator's own domains,
+  not a generic shared service. Revisit if a hosted mode is built.

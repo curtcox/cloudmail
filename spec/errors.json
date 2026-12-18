@@ -1,0 +1,16 @@
+{
+  "bad_request": { "status": 400, "title": "The request is malformed or missing something" },
+  "validation_failed": { "status": 422, "title": "The request is well formed but its content is invalid" },
+  "unauthorized": { "status": 401, "title": "No valid credential was presented" },
+  "forbidden": { "status": 403, "title": "The credential does not allow this" },
+  "not_found": { "status": 404, "title": "No such resource" },
+  "conflict": { "status": 409, "title": "The resource changed or already exists" },
+  "approval_required": { "status": 202, "title": "Held until a person approves it" },
+  "rate_limited": { "status": 429, "title": "A rate limit was reached; retry later" },
+  "budget_exceeded": { "status": 402, "title": "The monthly cost budget does not allow this" },
+  "too_large": { "status": 413, "title": "The message or payload is too large" },
+  "suppressed": { "status": 409, "title": "A recipient is on the suppression list" },
+  "provider_unavailable": { "status": 503, "title": "An upstream provider is unavailable" },
+  "not_configured": { "status": 503, "title": "This feature is not configured on this instance" },
+  "internal": { "status": 500, "title": "Unexpected server error" }
+}

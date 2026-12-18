@@ -1,0 +1,45 @@
+{
+  "description": "Rule evaluation vectors: each case gives message facts, a rule, and whether it matches. Any implementation of the rule language must pass them.",
+  "base": {
+    "from": "billing@stripe.com", "fromName": "Stripe", "to": ["me@example.com"], "cc": [], "recipient": "me@example.com",
+    "subject": "Your receipt from Acme", "text": "Thanks for your payment of $20.", "headers": { "list-id": "<receipts.stripe.com>" },
+    "size": 12000, "attachments": [{ "filename": "receipt.pdf", "contentType": "application/pdf", "size": 9000 }],
+    "auth": { "spf": "pass", "dkim": "pass", "dmarc": "pass" }, "labels": [], "date": 1765000000000, "knownContact": false
+  },
+  "cases": [
+    { "name": "domain matches exactly", "match": { "from": { "domain": "stripe.com" } }, "expect": true },
+    { "name": "domain matches subdomain", "facts": { "from": "a@mail.stripe.com" }, "match": { "from": { "domain": "stripe.com" } }, "expect": true },
+    { "name": "domain does not match suffix trick", "facts": { "from": "a@evilstripe.com" }, "match": { "from": { "domain": "stripe.com" } }, "expect": false },
+    { "name": "plain string is a case-insensitive contains", "match": { "subject": "RECEIPT" }, "expect": true },
+    { "name": "regex defaults to case-insensitive", "match": { "subject": { "regex": "receipt|invoice" } }, "expect": true },
+    { "name": "regex with explicit flags is case-sensitive", "match": { "subject": { "regex": "RECEIPT", "flags": "" } }, "expect": false },
+    { "name": "all requires every matcher", "match": { "all": [{ "from": { "domain": "stripe.com" } }, { "auth": { "dmarc": "pass" } }] }, "expect": true },
+    { "name": "all fails on one miss", "match": { "all": [{ "from": { "domain": "stripe.com" } }, { "auth": { "dmarc": "fail" } }] }, "expect": false },
+    { "name": "any needs one", "match": { "any": [{ "from": "nobody" }, { "subject": "receipt" }] }, "expect": true },
+    { "name": "not inverts", "match": { "not": { "subject": "receipt" } }, "expect": false },
+    { "name": "missing auth result counts as none", "facts": { "auth": {} }, "match": { "auth": { "spf": "none" } }, "expect": true },
+    { "name": "header present with match", "match": { "header": { "name": "List-Id", "match": { "contains": "stripe" } } }, "expect": true },
+    { "name": "header absent", "match": { "header": { "name": "X-Spam" } }, "expect": false },
+    { "name": "attachment by content type", "match": { "attachment": { "content_type": { "equals": "application/pdf" } } }, "expect": true },
+    { "name": "attachment has false", "match": { "attachment": { "has": false } }, "expect": false },
+    { "name": "size greater than", "match": { "size": { "gt": 10000 } }, "expect": true },
+    { "name": "size range excludes", "match": { "size": { "gt": 10, "lt": 1000 } }, "expect": false },
+    { "name": "to matches any recipient", "facts": { "to": ["x@a.com", "team@example.com"] }, "match": { "to": { "equals": "team@example.com" } }, "expect": true },
+    { "name": "in list", "match": { "from": { "in": ["a@b.com", "BILLING@stripe.com"] } }, "expect": true },
+    { "name": "label added earlier is visible", "facts": { "labels": ["Receipts"] }, "match": { "label": "receipts" }, "expect": true },
+    { "name": "known contact", "match": { "known_contact": false }, "expect": true },
+    { "name": "ai category absent never matches", "match": { "ai": { "category": "receipt" } }, "expect": false },
+    { "name": "ai category present", "facts": { "ai": { "category": "receipt" } }, "match": { "ai": { "category": { "in": ["receipt", "invoice"] } } }, "expect": true },
+    { "name": "always", "match": { "always": true }, "expect": true }
+  ],
+  "invalid": [
+    { "name": "unknown matcher", "rule": { "name": "x", "match": { "sender": "a" }, "actions": [{ "archive": true }] } },
+    { "name": "two keys in a matcher", "rule": { "name": "x", "match": { "from": "a", "to": "b" }, "actions": [{ "archive": true }] } },
+    { "name": "bad regex", "rule": { "name": "x", "match": { "subject": { "regex": "(" } }, "actions": [{ "archive": true }] } },
+    { "name": "no actions", "rule": { "name": "x", "match": { "always": true }, "actions": [] } },
+    { "name": "drop outside admin", "rule": { "name": "x", "match": { "always": true }, "actions": [{ "drop": true }] } },
+    { "name": "forward to non-address", "rule": { "name": "x", "match": { "always": true }, "actions": [{ "forward": "not an address" }] } },
+    { "name": "http webhook", "rule": { "name": "x", "match": { "always": true }, "actions": [{ "webhook": { "url": "http://example.com" } }] } },
+    { "name": "empty all", "rule": { "name": "x", "match": { "all": [] }, "actions": [{ "archive": true }] } }
+  ]
+}

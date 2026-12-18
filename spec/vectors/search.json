@@ -1,0 +1,19 @@
+{
+  "description": "Search query parsing vectors.",
+  "cases": [
+    { "q": "from:alice", "terms": [{ "kind": "field", "field": "from", "value": "alice", "neg": false }] },
+    { "q": "-label:spam hello", "terms": [{ "kind": "field", "field": "label", "value": "spam", "neg": true }, { "kind": "text", "value": "hello", "phrase": false, "neg": false }] },
+    { "q": "\"quarterly report\" has:attachment", "terms": [{ "kind": "text", "value": "quarterly report", "phrase": true, "neg": false }, { "kind": "field", "field": "has", "value": "attachment", "neg": false }] },
+    { "q": "subject:\"big news\"", "terms": [{ "kind": "field", "field": "subject", "value": "big news", "neg": false }] },
+    { "q": "IS:Unread in:Anywhere", "terms": [{ "kind": "field", "field": "is", "value": "unread", "neg": false }, { "kind": "field", "field": "in", "value": "anywhere", "neg": false }] },
+    { "q": "http://example.com", "terms": [{ "kind": "text", "value": "http://example.com", "phrase": false, "neg": false }] },
+    { "q": "  ", "terms": [] },
+    { "q": "-", "terms": [{ "kind": "text", "value": "-", "phrase": false, "neg": false }] },
+    { "q": "is:bogus", "terms": [{ "kind": "field", "field": "is", "value": "bogus", "neg": false }], "warnings": 1 },
+    { "q": "after:2026/01/02 before:2026-02-01 larger:2M older_than:3d", "terms": [
+      { "kind": "field", "field": "after", "value": "2026/01/02", "neg": false },
+      { "kind": "field", "field": "before", "value": "2026-02-01", "neg": false },
+      { "kind": "field", "field": "larger", "value": "2M", "neg": false },
+      { "kind": "field", "field": "older_than", "value": "3d", "neg": false }] }
+  ]
+}

@@ -1,0 +1,81 @@
+// cloudmail Worker. The top level is local mode (`pnpm dev`): no Cloudflare account needed, mail is
+// injected with POST /dev/inbound and outbound mail is captured instead of sent. env.production is
+// the operator's deployment: fill in the ids (docs/self-hosting.md) and deploy with `pnpm deploy`.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "cloudmail",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ENVIRONMENT": "local",
+    "PUBLIC_URL": "http://localhost:8787",
+    "EMAIL_PROVIDER": "capture",
+    "AI_PROVIDER": "stub",
+    "DBA_ISSUER": "https://devicebasedauth.org"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/mcp", "/auth/*", "/dev/*", "/.well-known/*", "/llms.txt", "/health"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "HUB", "class_name": "HubDO" },
+      { "name": "LIMITER", "class_name": "LimiterDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HubDO", "LimiterDO"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "cloudmail-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "MAIL", "bucket_name": "cloudmail-mail-local" }],
+  "queues": {
+    "producers": [
+      { "binding": "INBOUND", "queue": "cloudmail-inbound-local" },
+      { "binding": "OUTBOUND", "queue": "cloudmail-outbound-local" },
+      { "binding": "TASKS", "queue": "cloudmail-tasks-local" }
+    ],
+    "consumers": [
+      { "queue": "cloudmail-inbound-local", "max_batch_size": 10, "max_retries": 5 },
+      { "queue": "cloudmail-outbound-local", "max_batch_size": 10, "max_retries": 8 },
+      { "queue": "cloudmail-tasks-local", "max_batch_size": 10, "max_retries": 5 }
+    ]
+  },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "triggers": { "crons": ["17 * * * *"] },
+  "observability": { "enabled": true },
+  "env": {
+    "production": {
+      "name": "cloudmail",
+      "routes": [{ "pattern": "mail.example.com", "custom_domain": true }],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "PUBLIC_URL": "https://mail.example.com",
+        "EMAIL_PROVIDER": "cloudflare",
+        "AI_PROVIDER": "workers",
+        "DBA_ISSUER": "https://devicebasedauth.org",
+        "CF_ACCOUNT_ID": "REPLACE_WITH_ACCOUNT_ID"
+      },
+      "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "HubDO" }, { "name": "LIMITER", "class_name": "LimiterDO" }] },
+      "d1_databases": [{ "binding": "DB", "database_name": "cloudmail", "database_id": "REPLACE_WITH_D1_ID", "migrations_dir": "migrations" }],
+      "r2_buckets": [{ "binding": "MAIL", "bucket_name": "cloudmail-mail" }],
+      "queues": {
+        "producers": [
+          { "binding": "INBOUND", "queue": "cloudmail-inbound" },
+          { "binding": "OUTBOUND", "queue": "cloudmail-outbound" },
+          { "binding": "TASKS", "queue": "cloudmail-tasks" }
+        ],
+        "consumers": [
+          { "queue": "cloudmail-inbound", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "cloudmail-dlq" },
+          { "queue": "cloudmail-outbound", "max_batch_size": 10, "max_retries": 8, "dead_letter_queue": "cloudmail-dlq" },
+          { "queue": "cloudmail-tasks", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "cloudmail-dlq" },
+          { "queue": "cloudmail-send-events", "max_batch_size": 50, "max_retries": 5 }
+        ]
+      },
+      "send_email": [{ "name": "EMAIL" }],
+      "ai": { "binding": "AI" },
+      "worker_loaders": [{ "binding": "LOADER" }],
+      "triggers": { "crons": ["17 * * * *"] }
+    }
+  }
+}

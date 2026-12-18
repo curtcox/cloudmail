@@ -1,0 +1,35 @@
+// Outgoing notifications: account events to webhooks and SubEtha, rule intents (webhook, publish).
+// Delivered from the TASKS queue so a slow receiver never delays mail processing.
+import type { Svc } from "./db.ts";
+import type { TaskJob } from "./env.ts";
+import { runTask } from "./tasks.ts";
+import { getSettings } from "./settings.ts";
+import { parseJson } from "./util.ts";
+
+export type PublishItem =
+  | { kind: "webhook"; url: string; body: string; ruleId?: string; intentId?: string }
+  | { kind: "subetha"; topic: string; title?: string; message: string; priority?: number; click?: string; intentId?: string }
+  | { kind: "event"; event: { type: string; mailbox?: string; [k: string]: unknown } };
+
+export async function enqueueTask(svc: Svc, job: TaskJob) {
+  if (svc.env.SYNC_QUEUES === "1") { await runTask(svc, job); return; }
+  svc.meter.add("queues.operations", 3);
+  await svc.env.TASKS.send(job);
+}
+
+export async function publishEvent(svc: Svc, item: PublishItem) {
+  if (item.kind === "webhook") return enqueueTask(svc, { kind: "webhook", url: item.url, body: item.body, ruleId: item.ruleId, intentId: item.intentId });
+  if (item.kind === "subetha") return enqueueTask(svc, { kind: "subetha", topic: item.topic, title: item.title, message: item.message, priority: item.priority, click: item.click, intentId: item.intentId });
+  const hooks = await svc.db.all<{ id: string; url: string; events_json: string; mailbox_id: string | null; secret: string }>("SELECT id, url, events_json, mailbox_id, secret FROM webhooks WHERE failures < 50");
+  const body = JSON.stringify({ ...item.event, at: svc.now });
+  for (const h of hooks) {
+    if (!parseJson<string[]>(h.events_json, []).includes(item.event.type)) continue;
+    if (h.mailbox_id && item.event.mailbox && h.mailbox_id !== item.event.mailbox) continue;
+    await enqueueTask(svc, { kind: "webhook", url: h.url, body, secret: h.secret, webhookId: h.id });
+  }
+  const settings = await getSettings(svc);
+  if (settings.subetha.events_topic) {
+    const e = item.event;
+    await enqueueTask(svc, { kind: "subetha", topic: settings.subetha.events_topic, title: e.type, message: JSON.stringify(e).slice(0, 3000), priority: e.type === "budget.warning" || e.type === "rule.paused" ? 4 : 2 });
+  }
+}

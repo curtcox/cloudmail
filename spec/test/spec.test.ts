@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import rulesVectors from "../vectors/rules.json" with { type: "json" };
+import searchVectors from "../vectors/search.json" with { type: "json" };
+import { evaluateRules, matches, validateRule, type MailFacts, type Matcher } from "../src/rules.ts";
+import { parseAge, parseDate, parseQuery, parseSize, formatQuery } from "../src/search.ts";
+import { OPERATIONS, openApi, pathMatcher } from "../src/operations.ts";
+import { s, validate } from "../src/schema.ts";
+import { normalizeFunctionResult } from "../src/functions.ts";
+
+describe("rule vectors", () => {
+  for (const c of rulesVectors.cases) {
+    it(c.name, () => {
+      const facts = { ...rulesVectors.base, ...(c.facts ?? {}) } as MailFacts;
+      expect(validateRule({ name: "t", match: c.match, actions: [{ archive: true }] })).toEqual([]);
+      expect(matches(c.match as Matcher, facts)).toBe(c.expect);
+    });
+  }
+  for (const c of rulesVectors.invalid) {
+    it(`rejects: ${c.name}`, () => expect(validateRule(c.rule).length).toBeGreaterThan(0));
+  }
+  it("allows drop in admin rules", () => {
+    expect(validateRule({ name: "x", match: { always: true }, actions: [{ drop: true }] }, { admin: true })).toEqual([]);
+  });
+  it("later rules see earlier labels and stop ends evaluation", () => {
+    const facts = rulesVectors.base as MailFacts;
+    const out = evaluateRules([
+      { id: "a", rule: { name: "a", match: { always: true }, actions: [{ label: "x" }] } },
+      { id: "b", rule: { name: "b", match: { label: "x" }, actions: [{ archive: true }, { stop: true }] } },
+      { id: "c", rule: { name: "c", match: { always: true }, actions: [{ star: true }] } },
+    ], facts);
+    expect(out.map((o) => [o.id, o.outcome.matched, o.outcome.stop])).toEqual([["a", true, false], ["b", true, true]]);
+    expect(out[1]!.outcome.actions).toEqual([{ archive: true }]);
+  });
+});
+
+describe("search vectors", () => {
+  for (const c of searchVectors.cases) {
+    it(JSON.stringify(c.q), () => {
+      const p = parseQuery(c.q);
+      expect(p.terms).toEqual(c.terms);
+      expect(p.warnings.length).toBe(c.warnings ?? 0);
+      expect(parseQuery(formatQuery(p)).terms).toEqual(c.terms);
+    });
+  }
+  it("parses dates, ages and sizes", () => {
+    expect(parseDate("2026-01-02")).toBe(Date.UTC(2026, 0, 2));
+    expect(parseDate("2026-13-99")).not.toBeNull();
+    expect(parseDate("yesterday")).toBeNull();
+    expect(parseAge("2w")).toBe(14 * 86_400_000);
+    expect(parseSize("1.5k")).toBe(1536);
+    expect(parseSize("big")).toBeNull();
+  });
+});
+
+describe("operations", () => {
+  it("have unique names and unique method+path", () => {
+    expect(new Set(OPERATIONS.map((o) => o.name)).size).toBe(OPERATIONS.length);
+    expect(new Set(OPERATIONS.map((o) => `${o.method} ${o.path}`)).size).toBe(OPERATIONS.length);
+  });
+  it("name every path parameter in their input", () => {
+    for (const o of OPERATIONS) for (const [, p] of o.path.matchAll(/\{(\w+)\}/g)) expect(o.input.properties?.[p!], `${o.name}.${p}`).toBeDefined();
+  });
+  it("produce an OpenAPI document", () => {
+    const doc = openApi({ serverUrl: "http://localhost", version: "0" }) as { paths: Record<string, unknown> };
+    expect(Object.keys(doc.paths).length).toBeGreaterThan(40);
+  });
+  it("match paths", () => {
+    expect(pathMatcher("/v1/messages/{id}/attachments/{index}")("/v1/messages/m_1/attachments/2")).toEqual({ id: "m_1", index: "2" });
+    expect(pathMatcher("/v1/messages/{id}")("/v1/messages/a/b")).toBeNull();
+  });
+});
+
+describe("schema validation", () => {
+  const schema = s.obj({ n: s.int({ minimum: 1 }), "b?": s.bool(), "l?": s.arr(s.str()) });
+  it("coerces query strings", () => {
+    expect(validate(schema, { n: "3", b: "true", l: "a,b" }, { coerce: true })).toEqual({ value: { n: 3, b: true, l: ["a", "b"] }, problems: [] });
+  });
+  it("reports problems", () => {
+    expect(validate(schema, { n: 0, x: 1 }).problems.map((p) => p.path)).toEqual(["n", "x"]);
+    expect(validate(schema, {}).problems).toEqual([{ path: "n", message: "is required" }]);
+  });
+});
+
+describe("function results", () => {
+  it("accepts a list or an object", () => {
+    expect(normalizeFunctionResult([{ label: "a" }], [])).toEqual({ intents: [{ label: "a" }], logs: [] });
+    expect(normalizeFunctionResult({ intents: [], store: { n: 1 } }, ["x"])).toEqual({ intents: [], store: { n: 1 }, logs: ["x"] });
+    expect(normalizeFunctionResult(undefined, [])).toEqual({ intents: [], logs: [] });
+    expect(normalizeFunctionResult("nope", [])).toHaveProperty("error");
+  });
+});
