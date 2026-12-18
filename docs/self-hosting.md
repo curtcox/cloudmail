@@ -97,8 +97,8 @@ npx wrangler secret put SUBETHA_WEBHOOK_SECRET --config build/instances/producti
 pnpm run deploy --instance <file> --env production
 ```
 
-This renders the config, builds the UI, applies D1 migrations and deploys the Worker. Add
-`--dry-run` to render and bundle without touching your account. (Use `pnpm run deploy`:
+This makes a release build (below) in `build/instances/production`, applies its D1 migrations
+and deploys it. Add `--dry-run` to build without touching your account. (Use `pnpm run deploy`:
 plain `pnpm deploy` is a different, built-in pnpm command.)
 
 ## 5. Claim your instance
@@ -190,13 +190,28 @@ mode alike.
 
 ## Upgrading
 
+Releases are tagged `v<version>`, and [`CHANGELOG.md`](../CHANGELOG.md) lists each version's
+D1 migrations. To upgrade, review the range and deploy the new tag:
+
 ```bash
-git pull && pnpm install
+git fetch --tags
+git log v0.1.0..v0.2.0                 # what changed; CHANGELOG.md lists the migrations
+git checkout v0.2.0 && pnpm install
 pnpm run deploy --instance <file> --env production
 ```
 
-Migrations only add tables and columns. Read the commit log before upgrading across many
-versions.
+`pnpm run deploy` builds first, then applies migrations and deploys exactly what it built.
+Migrations only add tables and columns.
+
+### Release builds
+
+`pnpm run build --instance <file> --env <name> --out <dir>` makes a release build without
+deploying: the bundled Worker, the UI assets, the migrations, a Wrangler config that deploys
+those files as they are, and `BUILD.json` with the version, commit and a SHA-256 of every file.
+The same commit and instance file give the same files, so you can build twice, or on two
+machines, and compare `BUILD.json`. Deploy a build with
+`npx wrangler d1 migrations apply DB --remote --config <dir>/wrangler.jsonc`, then
+`npx wrangler deploy --config <dir>/wrangler.jsonc`.
 
 ## Troubleshooting
 

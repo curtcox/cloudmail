@@ -1,8 +1,8 @@
 // `cloudmail instance check|render`: instance files (PLAN §2.1) to Wrangler configs on disk.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderWrangler, validateInstance, type Instance, type WranglerBase } from "@cloudmail/spec";
+import { renderWrangler, validateInstance, type Instance, type RenderPaths, type WranglerBase } from "@cloudmail/spec";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const WORKER = join(REPO_ROOT, "worker");
@@ -43,15 +43,18 @@ export function readBase(): WranglerBase {
 /** The default build directory for an environment's rendered config. */
 export const defaultOut = (env: string) => join(REPO_ROOT, "build", "instances", env);
 
-/** Render one environment to <out>/wrangler.jsonc and return that path. */
-export function renderToDir(file: string, env: string, out = defaultOut(env)): string {
+/**
+ * Render one environment to <out>/wrangler.jsonc and return that path. By default the config
+ * points into this checkout; `paths` points it at a release build's own files instead.
+ */
+export function renderToDir(file: string, env: string, out = defaultOut(env), paths?: RenderPaths): string {
   const instance = readInstance(file);
   const dir = resolve(out);
   const rel = (p: string) => relative(dir, p) || ".";
-  const config = renderWrangler(instance, env, readBase(), { main: rel(join(WORKER, "src/index.ts")), migrations: rel(join(WORKER, "migrations")), assets: rel(join(WORKER, "public")) });
+  const config = renderWrangler(instance, env, readBase(), paths ?? { main: rel(join(WORKER, "src/index.ts")), migrations: rel(join(WORKER, "migrations")), assets: rel(join(WORKER, "public")) });
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "wrangler.jsonc");
-  writeFileSync(path, `// Rendered from ${relative(dir, resolve(file))} (environment ${env}) by \`cloudmail instance render\`.\n// Don't edit it: change the instance file and render again.\n${JSON.stringify(config, null, 2)}\n`);
+  writeFileSync(path, `// Rendered from ${basename(file)} (environment ${env}) by \`cloudmail instance render\`.\n// Don't edit it: change the instance file and render again.\n${JSON.stringify(config, null, 2)}\n`);
   return path;
 }
 

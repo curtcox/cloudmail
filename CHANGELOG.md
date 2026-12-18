@@ -1,0 +1,20 @@
+# Changelog
+
+Each version lists the D1 migrations it adds. `pnpm run deploy` applies them before the new
+Worker goes live; they only add tables and columns, so the previous version keeps working while
+they run. To review an upgrade, read this file and `git log <old>..<new>`; to pin a version,
+deploy from its tag (`v<version>`).
+
+## 0.1.0 (unreleased)
+
+The first version: receive and read, send, automation (REST, MCP, WebMCP, CLI), admin, rules and
+functions, costs, SubEtha, hardening (PLAN §13, phases 0 to 8), and from phase 9 so far:
+instance files and release builds, capture instances, operation scopes, tighten-only limits,
+the event sink and card-number redaction.
+
+Migrations:
+
+- `0001_init.sql`: the schema.
+- `0002_rejections.sql`: inbound rejections by reason.
+- `0003_rule_runtime.sql`: confirmed destinations, rule counters and undo markers.
+- `0004_redaction.sql`: `messages.redacted` and `messages.original_key`.

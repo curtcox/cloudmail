@@ -106,7 +106,13 @@ export interface WranglerBase {
 }
 
 /** Paths in the rendered config, relative to where it is written. */
-export interface RenderPaths { main: string; migrations: string; assets: string }
+export interface RenderPaths {
+  main: string;
+  migrations: string;
+  assets: string;
+  /** `main` is an already bundled Worker (a release build), uploaded as is. */
+  bundled?: boolean;
+}
 
 /** The resource names an environment uses, all derived from its prefix. */
 export function instanceResources(e: InstanceEnv) {
@@ -149,6 +155,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     name: e.worker,
     account_id: e.account_id,
     main: paths.main,
+    ...(paths.bundled ? { no_bundle: true, upload_source_maps: true } : {}),
     compatibility_date: base.compatibility_date,
     ...(base.compatibility_flags ? { compatibility_flags: base.compatibility_flags } : {}),
     workers_dev: false,

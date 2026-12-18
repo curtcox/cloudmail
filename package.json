@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm -r --if-present build",
+    "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
     "dev": "pnpm --filter @cloudmail/ui build && pnpm --filter @cloudmail/worker dev",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",

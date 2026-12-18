@@ -26,5 +26,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @cloudmail/ui build
       - run: pnpm test
-      - name: Render and bundle the example instance
-        run: pnpm run deploy --instance examples/instance.example.json --env production --dry-run
+      - name: Release build of the example instance is reproducible
+        run: |
+          pnpm run build --instance examples/instance.example.json --env production --out "$RUNNER_TEMP/b1"
+          pnpm run build --instance examples/instance.example.json --env production --out "$RUNNER_TEMP/b2"
+          diff <(jq .files "$RUNNER_TEMP/b1/BUILD.json") <(jq .files "$RUNNER_TEMP/b2/BUILD.json")
+          pnpm --filter @cloudmail/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/b1/wrangler.jsonc"

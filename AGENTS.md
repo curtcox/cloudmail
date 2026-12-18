@@ -20,6 +20,8 @@ cli/       cloudmail CLI (generated from the operation list), `cloudmail instanc
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
+scripts/   build.ts (release builds), deploy.ts, generate-costs.mjs
+CHANGELOG.md  versions and the migrations each adds
 TASKS.md   planned work (Tasklines); check with `npx --yes github:curtcox/todo#v0.1.0 check --strict`
 ```
 
@@ -31,7 +33,8 @@ pnpm typecheck
 pnpm test          # spec vectors, CLI, UI and worker tests (Miniflare, no Cloudflare account needed)
 pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (local mode)
 pnpm check         # cost-model drift + typecheck + tests, as CI runs them
-pnpm run deploy --instance <file> --env <name>   # render, build, migrate, deploy (docs/self-hosting.md)
+pnpm run build --instance <file> --env <name> --out <dir>   # reproducible release build
+pnpm run deploy --instance <file> --env <name>   # build, migrate, deploy (docs/self-hosting.md)
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with
@@ -63,6 +66,10 @@ and read what would have been sent at `/dev/outbox`.
 - **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private
   endpoints for the UI. After changing it, run `pnpm dev` and check the page in a browser.
 - Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.
+- **Migrations** are new files in `worker/migrations/` that only add tables and columns; list
+  each under the unreleased version in `CHANGELOG.md` (a test checks).
+- **Releases** are the owner's call: bump the version in every `package.json` and
+  `SPEC_VERSION`, date the version in `CHANGELOG.md`, and tag `v<version>`.
 
 ## Ecosystem principles
 
