@@ -25,3 +25,26 @@ export function rolePrincipal(base: Omit<Principal, "holds" | "allows">, extra?:
   const has = (s: Scope) => scopes.has(s) && limit.has(s);
   return { ...base, holds: has, allows: (s) => has(s) };
 }
+
+const RAW = Symbol("unguarded principal");
+
+/**
+ * The principal a handler sees: it may only check scopes its operation declares (scopesFor). An
+ * undeclared check is a bug in the declaration; `onUndeclared` reports it (tests and local mode
+ * throw, deployments log).
+ */
+export function guardScopes(p: Principal, declared: ReadonlySet<Scope>, onUndeclared: (scope: Scope) => void): Principal {
+  const check = (s: Scope) => { if (!declared.has(s)) onUndeclared(s); };
+  const guarded: Principal = {
+    ...p,
+    holds: (s) => { check(s); return p.holds(s); },
+    allows: (s, resource) => { check(s); return p.allows(s, resource); },
+  };
+  Object.defineProperty(guarded, RAW, { value: p, enumerable: false });
+  return guarded;
+}
+
+/** The principal without the guard, for reporting what it holds rather than checking it (whoami). */
+export function unguarded(p: Principal): Principal {
+  return (p as Principal & { [RAW]?: Principal })[RAW] ?? p;
+}

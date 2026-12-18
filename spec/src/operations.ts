@@ -13,6 +13,8 @@ export interface Operation {
   summary: string;
   /** Required scope; null means any signed-in principal. */
   scope: Scope | null;
+  /** Further scopes the handler checks, and when (PLAN §5.1). `scopesFor` combines them. */
+  also?: ScopeNeed[];
   input: JsonSchema;
   tags: string[];
   readOnly?: boolean;
@@ -24,6 +26,19 @@ export interface Operation {
   restOnly?: boolean;
   /** Also registered as a WebMCP tool in the browser. */
   webmcp?: boolean;
+}
+
+/**
+ * A scope an operation checks beyond its own. `when` limits it to inputs whose named fields are
+ * present ("present") or hold one of the listed values; without `when` it may be checked on any call.
+ * An optional need only narrows what the operation returns or acts on: the call still succeeds
+ * without it.
+ */
+export interface ScopeNeed {
+  scope: Scope;
+  when?: Record<string, "present" | readonly (string | number | boolean)[]>;
+  optional?: boolean;
+  why: string;
 }
 
 const id = s.str({ minLength: 1, maxLength: 64, description: "Resource id" });
@@ -59,7 +74,7 @@ const op = (o: Operation): Operation => o;
 
 export const OPERATIONS: Operation[] = [
   // ---- Session and identity
-  op({ name: "whoami", method: "GET", path: "/v1/me", summary: "Who the caller is, their role, scopes and mailboxes", scope: null, input: s.obj({}), tags: ["account"], readOnly: true, webmcp: true }),
+  op({ name: "whoami", method: "GET", path: "/v1/me", summary: "Who the caller is, their role, scopes and mailboxes", scope: null, also: [{ scope: "mail:read", optional: true, why: "lists the mailboxes the caller can read" }], input: s.obj({}), tags: ["account"], readOnly: true, webmcp: true }),
 
   // ---- Mail
   op({ name: "list_mailboxes", method: "GET", path: "/v1/mailboxes", summary: "Mailboxes the caller can read, with unread counts", scope: "mail:read", input: s.obj({}), tags: ["mail"], readOnly: true, webmcp: true }),
@@ -81,9 +96,9 @@ export const OPERATIONS: Operation[] = [
   // ---- Drafts and sending
   op({ name: "list_drafts", method: "GET", path: "/v1/drafts", summary: "Drafts, newest first", scope: "mail:draft", input: s.obj({ "mailbox?": id, "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
   op({ name: "get_draft", method: "GET", path: "/v1/drafts/{id}", summary: "One draft", scope: "mail:draft", input: s.obj({ id }), tags: ["send"], readOnly: true }),
-  op({ name: "save_draft", method: "POST", path: "/v1/drafts", summary: "Create or update a draft (pass id to update)", scope: "mail:draft", input: s.obj({ "id?": id, ...draftFields }), tags: ["send"], webmcp: true }),
+  op({ name: "save_draft", method: "POST", path: "/v1/drafts", summary: "Create or update a draft (pass id to update)", scope: "mail:draft", also: [{ scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }], input: s.obj({ "id?": id, ...draftFields }), tags: ["send"], webmcp: true }),
   op({ name: "delete_draft", method: "DELETE", path: "/v1/drafts/{id}", summary: "Delete a draft", scope: "mail:draft", input: s.obj({ id }), tags: ["send"] }),
-  op({ name: "send_message", method: "POST", path: "/v1/send", summary: "Send a draft or a new message. Agents may be held for owner approval; honors Idempotency-Key", scope: "mail:send", input: s.obj({ "draft_id?": id, ...draftFields, "undo_seconds?": s.int({ minimum: 0, maximum: 30 }) }), tags: ["send"], destructive: true, dryRun: true, webmcp: true }),
+  op({ name: "send_message", method: "POST", path: "/v1/send", summary: "Send a draft or a new message. Agents may be held for owner approval; honors Idempotency-Key", scope: "mail:send", also: [{ scope: "mail:draft", when: { draft_id: "present" }, why: "loads the draft" }, { scope: "mail:read", when: { draft_id: "present" }, why: "the draft may reply to or forward a message" }, { scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }, { scope: "mail:read", when: { forward_of: "present" }, why: "reads the message being forwarded" }], input: s.obj({ "draft_id?": id, ...draftFields, "undo_seconds?": s.int({ minimum: 0, maximum: 30 }) }), tags: ["send"], destructive: true, dryRun: true, webmcp: true }),
   op({ name: "list_outbox", method: "GET", path: "/v1/outbox", summary: "Messages queued, held for approval, sending or failed", scope: "mail:send", input: s.obj({ "status?": s.enum(["queued", "held", "sending", "sent", "failed", "cancelled"]), "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
   op({ name: "cancel_send", method: "POST", path: "/v1/outbox/{id}/cancel", summary: "Undo a send that has not left yet; it returns to drafts", scope: "mail:send", input: s.obj({ id }), tags: ["send"] }),
   op({ name: "list_approvals", method: "GET", path: "/v1/approvals", summary: "Actions held for your approval (agent sends, rule enablement)", scope: null, input: s.obj({ "status?": s.enum(["pending", "approved", "denied", "expired"]) }), tags: ["approvals"], readOnly: true }),
@@ -98,11 +113,11 @@ export const OPERATIONS: Operation[] = [
   op({ name: "delete_rule", method: "DELETE", path: "/v1/rules/{id}", summary: "Delete a rule or function (its traces are kept)", scope: "rules:write", input: s.obj({ id }), tags: ["rules"] }),
   op({ name: "review_rule", method: "POST", path: "/v1/rules/{id}/review", summary: "Plain-language explanation, static checks and risk list for a rule or function", scope: "rules:write", input: s.obj({ id, "ai?": s.bool({ description: "Include the AI review (default true when AI is on)" }) }), tags: ["rules"], webmcp: true }),
   op({ name: "dry_run_rule", method: "POST", path: "/v1/rules/{id}/dry-run", summary: "Replay recent mail through the pipeline with this rule and report what would change", scope: "rules:write", input: s.obj({ id, "days?": s.int({ minimum: 1, maximum: 365 }), "limit?": s.int({ minimum: 1, maximum: 5000 }) }), tags: ["rules"], readOnly: true, webmcp: true }),
-  op({ name: "set_rule_state", method: "POST", path: "/v1/rules/{id}/state", summary: "Move a rule through draft → shadow → live (or pause). Going live needs rules:enable and, for irreversible actions, confirm_destinations", scope: "rules:write", input: s.obj({ id, state: automationState, "confirm_destinations?": s.arr(s.str({ maxLength: 500 }), { maxItems: 50, description: "Every forward, webhook and SubEtha destination, repeated to confirm them" }) }), tags: ["rules"] }),
+  op({ name: "set_rule_state", method: "POST", path: "/v1/rules/{id}/state", summary: "Move a rule through draft → shadow → live (or pause). Going live needs rules:enable and, for irreversible actions, confirm_destinations", scope: "rules:write", also: [{ scope: "rules:enable", when: { state: ["live"] }, why: "going live" }], input: s.obj({ id, state: automationState, "confirm_destinations?": s.arr(s.str({ maxLength: 500 }), { maxItems: 50, description: "Every forward, webhook and SubEtha destination, repeated to confirm them" }) }), tags: ["rules"] }),
   op({ name: "rule_trace", method: "GET", path: "/v1/rules/{id}/trace", summary: "What a rule did (or would have done in shadow) to recent messages", scope: "mail:read", input: s.obj({ id, "cursor?": cursor, "limit?": limit }), tags: ["rules"], readOnly: true }),
   op({ name: "undo_rule", method: "POST", path: "/v1/rules/{id}/undo", summary: "Undo a rule's reversible actions (labels, archive, star, read, trash) since a time", scope: "rules:write", input: s.obj({ id, "since?": s.int({ description: "ms since epoch; default the last 7 days" }) }), tags: ["rules"], dryRun: true }),
   op({ name: "assist_rule", method: "POST", path: "/v1/assist/rule", summary: "Ask the AI assistant to draft a rule from a plain-language request (nothing is saved)", scope: "rules:write", input: s.obj({ request: s.str({ minLength: 3, maxLength: 2000 }), "mailbox?": id }), tags: ["rules"], webmcp: true }),
-  op({ name: "test_function", method: "POST", path: "/v1/functions/test", summary: "Run function code against one stored message in the sandbox and return its intents", scope: "rules:write", input: s.obj({ code: s.str({ minLength: 1, maxLength: 100_000 }), message_id: id }), tags: ["rules"], readOnly: true }),
+  op({ name: "test_function", method: "POST", path: "/v1/functions/test", summary: "Run function code against one stored message in the sandbox and return its intents", scope: "rules:write", also: [{ scope: "mail:read", why: "reads the message it runs against" }], input: s.obj({ code: s.str({ minLength: 1, maxLength: 100_000 }), message_id: id }), tags: ["rules"], readOnly: true }),
 
   // ---- Admin: people, domains, addresses, routing
   op({ name: "list_users", method: "GET", path: "/v1/admin/users", summary: "People on this instance and their roles", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
@@ -150,13 +165,37 @@ export const OPERATIONS: Operation[] = [
   op({ name: "create_mirror", method: "POST", path: "/v1/integrations/subetha/mirrors", summary: "Mirror a mailbox, label or thread into a SubEtha Chat room; replies there go out as email", scope: "rules:enable", input: s.obj({ source: s.enum(["mailbox", "label", "thread"]), source_id: s.str({ maxLength: 200 }), workspace: s.str({ maxLength: 100 }), channel: s.str({ maxLength: 100 }), "reply_from?": email }), tags: ["subetha"] }),
   op({ name: "delete_mirror", method: "DELETE", path: "/v1/integrations/subetha/mirrors/{id}", summary: "Stop mirroring", scope: "rules:enable", input: s.obj({ id }), tags: ["subetha"] }),
   op({ name: "list_webhooks", method: "GET", path: "/v1/webhooks", summary: "Event webhooks (message.received, message.sent, rule.paused, budget.warning)", scope: "mail:read", input: s.obj({}), tags: ["events"], readOnly: true }),
-  op({ name: "create_webhook", method: "POST", path: "/v1/webhooks", summary: "Send signed event notifications to a URL", scope: "rules:enable", input: s.obj({ url: s.str({ maxLength: 500, pattern: "^https://" }), events: s.arr(s.enum(["message.received", "message.sent", "message.failed", "rule.paused", "budget.warning", "approval.pending"]), { minItems: 1 }), "mailbox?": id }), tags: ["events"], dryRun: true }),
+  op({ name: "create_webhook", method: "POST", path: "/v1/webhooks", summary: "Send signed event notifications to a URL", scope: "rules:enable", also: [{ scope: "mail:read", when: { mailbox: "present" }, why: "limits the webhook to a mailbox the caller can read" }], input: s.obj({ url: s.str({ maxLength: 500, pattern: "^https://" }), events: s.arr(s.enum(["message.received", "message.sent", "message.failed", "rule.paused", "budget.warning", "approval.pending"]), { minItems: 1 }), "mailbox?": id }), tags: ["events"], dryRun: true }),
   op({ name: "delete_webhook", method: "DELETE", path: "/v1/webhooks/{id}", summary: "Delete a webhook", scope: "rules:enable", input: s.obj({ id }), tags: ["events"] }),
 
   // ---- Export
   op({ name: "export_account", method: "GET", path: "/v1/export", summary: "Everything except message bodies as JSON, with links to each mailbox's mbox", scope: "mail:read", input: s.obj({}), tags: ["export"], readOnly: true }),
   op({ name: "export_mbox", method: "GET", path: "/v1/export/mailboxes/{id}", summary: "A mailbox as an mbox file", scope: "mail:read", input: s.obj({ id }), tags: ["export"], readOnly: true, restOnly: true }),
 ];
+
+/**
+ * Every scope an operation can need for this input (PLAN §5.1): its own scope and each `also` whose
+ * condition the input meets. Without an input, every scope it could need for any input. Optional
+ * needs are included only with `optional: true`. A gateway can require these before it calls.
+ */
+export function scopesFor(operation: Operation | string, input?: Record<string, unknown>, opts: { optional?: boolean } = {}): Scope[] {
+  const op = typeof operation === "string" ? OPERATION_BY_NAME.get(operation) : operation;
+  if (!op) throw new Error(`no operation ${String(operation)}`);
+  const out = new Set<Scope>(op.scope ? [op.scope] : []);
+  for (const need of op.also ?? []) {
+    if (need.optional && !opts.optional) continue;
+    if (input === undefined || needApplies(need, input)) out.add(need.scope);
+  }
+  return [...out];
+}
+
+function needApplies(need: ScopeNeed, input: Record<string, unknown>): boolean {
+  return Object.entries(need.when ?? {}).every(([field, cond]) => {
+    const v = input[field];
+    if (cond === "present") return v !== undefined && v !== null;
+    return (cond as readonly unknown[]).includes(v);
+  });
+}
 
 export const OPERATION_BY_NAME: ReadonlyMap<string, Operation> = new Map(OPERATIONS.map((o) => [o.name, o]));
 
@@ -192,6 +231,7 @@ export function openApi(opts: { serverUrl: string; version: string }): Record<st
       operationId: o.name, summary: o.summary, tags: o.tags,
       ...(parameters.length ? { parameters } : {}), ...body,
       ...(o.scope ? { "x-cloudmail-scope": `cloudmail:${o.scope}` } : {}),
+      ...(o.also?.length ? { "x-cloudmail-also": o.also.map((n) => ({ ...n, scope: `cloudmail:${n.scope}` })) } : {}),
       responses: { 200: { description: "OK" }, default: { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } } },
       security: [{ dba: [] }, { session: [] }],
     };

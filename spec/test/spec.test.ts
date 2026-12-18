@@ -3,7 +3,9 @@ import rulesVectors from "../vectors/rules.json" with { type: "json" };
 import searchVectors from "../vectors/search.json" with { type: "json" };
 import { evaluateRules, matches, validateRule, type MailFacts, type Matcher } from "../src/rules.ts";
 import { parseAge, parseDate, parseQuery, parseSize, formatQuery } from "../src/search.ts";
-import { OPERATIONS, openApi, pathMatcher } from "../src/operations.ts";
+import { OPERATIONS, openApi, pathMatcher, scopesFor } from "../src/operations.ts";
+import scopeVectors from "../vectors/scopes.json" with { type: "json" };
+import { SCOPES } from "../src/actions.ts";
 import { s, validate } from "../src/schema.ts";
 import { normalizeFunctionResult } from "../src/functions.ts";
 
@@ -88,4 +90,20 @@ describe("function results", () => {
     expect(normalizeFunctionResult(undefined, [])).toEqual({ intents: [], logs: [] });
     expect(normalizeFunctionResult("nope", [])).toHaveProperty("error");
   });
+});
+
+describe("operation scopes", () => {
+  for (const c of scopeVectors.cases) {
+    it(c.name, () => {
+      const got = scopesFor(c.operation, (c as { input?: Record<string, unknown> }).input, { optional: (c as { optional?: boolean }).optional ?? false });
+      expect([...got].sort()).toEqual([...c.expect].sort());
+    });
+  }
+  it("declares only known scopes, with input fields the operation has", () => {
+    for (const o of OPERATIONS) for (const n of o.also ?? []) {
+      expect(SCOPES).toContain(n.scope);
+      for (const f of Object.keys(n.when ?? {})) expect(Object.keys(o.input.properties ?? {}), `${o.name}.${f}`).toContain(f);
+    }
+  });
+  it("refuses an unknown operation", () => expect(() => scopesFor("nope")).toThrow());
 });

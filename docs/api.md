@@ -20,6 +20,12 @@ and its user's role. `whoami` shows the scopes it holds.
 - **Rules.** An agent can write rules and functions, but turning one on is always held for a
   human.
 
+- **Scopes per operation.** Each operation has one scope of its own, and some need more for some
+  inputs: `set_rule_state` to `live` also needs `rules:enable`, and a reply also needs
+  `mail:read` on the original. `scopesFor(operation, input)` in `@cloudmail/spec` returns every
+  scope a call can need, and the OpenAPI document lists them as `x-cloudmail-scope` and
+  `x-cloudmail-also`. A handler can check no scope that this declaration leaves out.
+
 In local mode, use `Authorization: LocalDev <name>`. Add `X-LocalDev-Agent: 1` to act as an
 agent, and `X-LocalDev-Scopes: mail:read,mail:draft` to narrow its scopes.
 

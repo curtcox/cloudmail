@@ -1,8 +1,8 @@
 // The HTTP surface: every operation in spec/src/operations.ts as a REST route, plus sign-in, MCP,
 // live events, the image proxy, discovery documents and local-mode helpers.
 import { Hono } from "hono";
-import { OPERATIONS, RULE_SCHEMA, SPEC_VERSION, openApi, validate, type Operation } from "@cloudmail/spec";
-import type { Principal } from "./auth/principal.ts";
+import { OPERATIONS, RULE_SCHEMA, SPEC_VERSION, openApi, scopesFor, validate, type Operation } from "@cloudmail/spec";
+import { guardScopes, type Principal } from "./auth/principal.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { authenticate } from "./auth/session.ts";
 import { makeSvc, type Svc } from "./db.ts";
@@ -25,7 +25,18 @@ export async function runOperation(svc: Svc, principal: Principal, op: Operation
   if (dryRun && !op.dryRun && !op.readOnly) throw new ApiError("bad_request", `${op.name} does not support dry_run`);
   const v = validate(op.input, raw, { coerce: opts.coerce });
   if (v.problems.length) throw new ApiError("validation_failed", v.problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems: v.problems });
-  const ctx: OpCtx = { ...svc, principal, req: opts.req, dryRun, idempotencyKey: opts.idempotencyKey ?? null, via: opts.via };
+  const declared = new Set(scopesFor(op, v.value as Record<string, unknown>, { optional: true }));
+  const strict = svc.env.ENVIRONMENT === "local" || svc.env.ENVIRONMENT === "test";
+  // Collected rather than thrown at once: helpers turn their own failures into not_found.
+  const undeclared = new Set<string>();
+  const guarded = guardScopes(principal, declared, (scope) => { undeclared.add(scope); });
+  const reportUndeclared = () => {
+    if (!undeclared.size) return;
+    const msg = `${op.name} checked ${[...undeclared].map((x) => `cloudmail:${x}`).join(", ")}, which its declaration (scopesFor) does not name`;
+    if (strict) throw new ApiError("internal", msg, { reason: "undeclared_scope", scopes: [...undeclared] });
+    console.error(msg);
+  };
+  const ctx: OpCtx = { ...svc, principal: guarded, req: opts.req, dryRun, idempotencyKey: opts.idempotencyKey ?? null, via: opts.via };
   svc.meter.attribute("user", principal.userId);
   svc.meter.attribute("credential", principal.credentialId);
   if (ctx.idempotencyKey && !op.readOnly && !dryRun) {
@@ -35,7 +46,14 @@ export async function runOperation(svc: Svc, principal: Principal, op: Operation
       return JSON.parse(prior.response_json) as unknown;
     }
   }
-  const result = await handlerFor(op.name)(ctx, v.value);
+  let result: unknown;
+  try {
+    result = await handlerFor(op.name)(ctx, v.value);
+  } catch (e) {
+    reportUndeclared();
+    throw e;
+  }
+  reportUndeclared();
   if (ctx.idempotencyKey && !op.readOnly && !dryRun && !(result instanceof Response)) {
     await svc.db.run("INSERT OR IGNORE INTO idempotency (user_id, key, op, response_json, created_at) VALUES (?, ?, ?, ?, ?)", principal.userId, ctx.idempotencyKey, op.name, JSON.stringify(result), svc.now);
   }

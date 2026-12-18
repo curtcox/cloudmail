@@ -1,5 +1,6 @@
 // Reading and organizing mail (PLAN §6, §10).
 import { SCOPES, roleScopes, type Scope } from "@cloudmail/spec";
+import { unguarded } from "../auth/principal.ts";
 import { mailboxesFor, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
 import { r2Get } from "../db.ts";
 import { ApiError } from "../errors.ts";
@@ -97,7 +98,7 @@ export const mailHandlers: Handlers = {
     return {
       user_id: p.userId, name: p.name, role: p.role, kind: p.kind, agent: p.isAgent, credential_id: p.credentialId, device: p.deviceName,
       dba_account: user?.dba_account ?? null, agent_send_approval: user?.agent_send_approval ?? "new_recipients",
-      scopes: SCOPES.filter((s) => p.holds(s as Scope)), role_scopes: roleScopes(p.role),
+      scopes: SCOPES.filter((s) => unguarded(p).holds(s as Scope)), role_scopes: roleScopes(p.role),
       mailboxes: (await mailboxesFor(ctx, "mail:read")).map((m) => ({ id: m.id, name: m.name })),
     };
   },
