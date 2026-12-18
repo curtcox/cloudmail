@@ -22,6 +22,9 @@ export interface StoreInput {
   bcc?: string[];
   /** Force a thread (replies composed here). */
   threadId?: string | null;
+  /** Card numbers replaced before storage, and the kept original's key (PLAN §8). */
+  redacted?: number;
+  originalKey?: string | null;
 }
 
 export interface Stored { id: string; threadId: string; seq: number; duplicate: boolean }
@@ -76,11 +79,11 @@ export async function storeMessage(svc: Svc, inp: StoreInput): Promise<Stored> {
   const parsedKey = `parsed/${id}.json`;
   await r2Put(svc, parsedKey, JSON.stringify(body), { httpMetadata: { contentType: "application/json" } });
   const visible = attachments.filter((a) => !a.inline);
-  stmts.push(["INSERT INTO messages (id, mailbox_id, thread_id, direction, message_id_hdr, in_reply_to_hdr, references_hdr, raw_key, parsed_key, recipient, from_addr, from_name, to_json, cc_json, bcc_json, reply_to, subject, snippet, sent_at, received_at, size, has_attach, attachments_json, auth_json, status, unread, archived, user_id, credential_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+  stmts.push(["INSERT INTO messages (id, mailbox_id, thread_id, direction, message_id_hdr, in_reply_to_hdr, references_hdr, raw_key, parsed_key, recipient, from_addr, from_name, to_json, cc_json, bcc_json, reply_to, subject, snippet, sent_at, received_at, size, has_attach, attachments_json, auth_json, status, unread, archived, user_id, credential_id, redacted, original_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
     id, inp.mailboxId, threadId, inp.direction, p.messageId, p.inReplyTo, p.references.join(" ") || null, inp.rawKey, parsedKey, inp.recipient.toLowerCase(),
     p.from, p.fromName.slice(0, 200), JSON.stringify(p.to), JSON.stringify(p.cc), JSON.stringify(inp.bcc ?? p.bcc), p.replyTo, p.subject.slice(0, 998), snippetOf(p.text),
     p.date ?? inp.receivedAt, inp.receivedAt, inp.size, visible.length ? 1 : 0, JSON.stringify(visible.map(({ filename, contentType, size }) => ({ filename, contentType, size }))),
-    JSON.stringify(p.auth), inp.status ?? (inp.direction === "in" ? "received" : "sent"), (inp.unread ?? inp.direction === "in") ? 1 : 0, inp.archived ? 1 : 0, inp.userId ?? null, inp.credentialId ?? null,
+    JSON.stringify(p.auth), inp.status ?? (inp.direction === "in" ? "received" : "sent"), (inp.unread ?? inp.direction === "in") ? 1 : 0, inp.archived ? 1 : 0, inp.userId ?? null, inp.credentialId ?? null, inp.redacted ?? 0, inp.originalKey ?? null,
   ]]);
   const rs = await svc.db.batch(stmts);
   const seq = Number(rs[rs.length - 1]!.meta.last_row_id);

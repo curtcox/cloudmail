@@ -1,7 +1,8 @@
 // Reading and organizing mail (PLAN §6, §10).
 import { SCOPES, roleScopes, type Scope } from "@cloudmail/spec";
 import { unguarded } from "../auth/principal.ts";
-import { mailboxesFor, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
+import { mailboxesFor, requireHuman, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
+import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
 import { ApiError } from "../errors.ts";
 import { HTML_CSP, proxyUrl, sanitizeHtml } from "../mail/html.ts";
@@ -51,6 +52,7 @@ async function fullMessage(ctx: OpCtx, m: MessageRow, labels: string[]) {
     reply_to: m.reply_to || null,
     message_id: m.message_id_hdr, in_reply_to: m.in_reply_to_hdr, references: m.references_hdr ? m.references_hdr.split(" ") : [],
     auth: parseJson<Record<string, string>>(m.auth_json, {}),
+    ...(m.redacted ? { redacted_card_numbers: m.redacted } : {}),
     text: body.text,
     has_html: !!body.html,
     attachments: visible.map((a) => ({ index: a.index, filename: a.filename, content_type: a.contentType, size: a.size, url: `/v1/messages/${m.id}/attachments/${a.index}` })),
@@ -179,10 +181,19 @@ export const mailHandlers: Handlers = {
     return fullMessage(ctx, m, labels.get(m.id) ?? []);
   },
 
-  async get_message_raw(ctx, input: { id: string }) {
+  async get_message_raw(ctx, input: { id: string; original?: boolean }) {
     const m = await requireMessage(ctx, input.id, "mail:read");
-    if (!m.raw_key) throw new ApiError("not_found", "this message has no stored source");
-    const obj = await r2Get(ctx, m.raw_key);
+    let key = m.raw_key;
+    if (input.original) {
+      // The unredacted original (PLAN §8): only for admins signed in as people.
+      requireHuman(ctx, "Reading the unredacted original");
+      if (ctx.principal.role !== "owner" && ctx.principal.role !== "admin") throw new ApiError("forbidden", "only admins can read unredacted originals", { reason: "admin_only" });
+      if (!m.original_key) throw new ApiError("not_found", m.redacted ? "the original was not kept" : "this message was not redacted; its source is the original");
+      key = m.original_key;
+      await audit(ctx, ctx.principal, "message.original_read", m.id);
+    }
+    if (!key) throw new ApiError("not_found", "this message has no stored source");
+    const obj = await r2Get(ctx, key);
     if (!obj) throw new ApiError("not_found", "the message source is missing from storage");
     return new Response(obj.body, { headers: { "content-type": "message/rfc822", "content-disposition": `attachment; filename="${m.id}.eml"`, "cache-control": "private, max-age=3600" } });
   },

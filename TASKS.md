@@ -43,5 +43,5 @@ PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
   PLAN §5.1. Delivered at least once, with ids for deduplication and no message bodies. Works in standalone mode too.
 - [ ] Embeddable UI: base path, injected transport, everything loaded through it ^ui-embed who:claude needs:ts after:fronted-mode
   PLAN §5.1. mount(element, { transport, basePath }); no sign-in screen in fronted mode; images, attachments and live events go through the transport as blobs and fetch-read streams. Document the host page's CSP. Check it in a browser.
-- [ ] Redaction: optional card-number redaction before storage, indexing, AI and export ^redaction who:claude needs:ts
+- [x] Redaction: optional card-number redaction before storage, indexing, AI and export ^redaction who:claude needs:ts done:2026-12-18
   PLAN §8. Replace digit runs that pass the Luhn check in parsed text, the FTS index, snippets, AI input, exports and agent reads. The raw original is kept only if the admin chooses. Spec vectors for what is and isn't redacted.

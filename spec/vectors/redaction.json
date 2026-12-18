@@ -1,0 +1,20 @@
+{
+  "description": "redactCardNumbers(text) → { text, count }: digit runs of 13 to 19 digits, grouped by single spaces or dashes or not at all, that pass the Luhn check and are not part of a longer number (PLAN §8).",
+  "cases": [
+    { "name": "a bare Visa test number", "text": "card 4111111111111111 thanks", "expect": "card [card ••••1111] thanks", "count": 1 },
+    { "name": "grouped with spaces", "text": "4111 1111 1111 1111", "expect": "[card ••••1111]", "count": 1 },
+    { "name": "grouped with dashes", "text": "Pay with 5555-5555-5555-4444.", "expect": "Pay with [card ••••4444].", "count": 1 },
+    { "name": "Amex, 15 digits in 4-6-5 groups", "text": "amex 3782 822463 10005", "expect": "amex [card ••••0005]", "count": 1 },
+    { "name": "several in one text", "text": "4111111111111111 and 4012888888881881", "expect": "[card ••••1111] and [card ••••1881]", "count": 2 },
+    { "name": "next to letters and punctuation", "text": "no:4111111111111111,ok", "expect": "no:[card ••••1111],ok", "count": 1 },
+    { "name": "fails the Luhn check", "text": "order 4111111111111112", "expect": "order 4111111111111112", "count": 0 },
+    { "name": "too short (12 digits)", "text": "ref 411111111113", "expect": "ref 411111111113", "count": 0 },
+    { "name": "part of a longer number (20 digits)", "text": "tracking 41111111111111110000", "expect": "tracking 41111111111111110000", "count": 0 },
+    { "name": "preceded by a dash-joined number", "text": "id 12-4111111111111111", "expect": "id 12-4111111111111111", "count": 0 },
+    { "name": "phone numbers", "text": "call +1 415 555 0100 or 1-800-555-0199", "expect": "call +1 415 555 0100 or 1-800-555-0199", "count": 0 },
+    { "name": "a date and time", "text": "2026-12-18 12:30:00", "expect": "2026-12-18 12:30:00", "count": 0 },
+    { "name": "mixed separators", "text": "4111 1111-1111 1111", "expect": "4111 1111-1111 1111", "count": 0 },
+    { "name": "all one digit", "text": "0000000000000000", "expect": "0000000000000000", "count": 0 },
+    { "name": "double spaces split it", "text": "4111  1111  1111  1111", "expect": "4111  1111  1111  1111", "count": 0 }
+  ]
+}

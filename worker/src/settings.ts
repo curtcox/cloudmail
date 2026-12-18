@@ -12,6 +12,10 @@ export interface Settings {
   budget: { monthly_usd: number; warn_at: number; reserve_sends_per_day: number };
   subetha: { base_url: string; events_topic: string; inbound: { topic: string; from: string; to: string[] }[] };
   setup_complete: boolean;
+  /** Replace card numbers in inbound mail before it is stored, indexed or read (PLAN §8). */
+  redact_cards: boolean;
+  /** With redact_cards: keep the unredacted original, readable only by admins signed in as people. */
+  redact_keep_original: boolean;
   /** Internal: the last budget notice sent, as month:state. */
   budget_notified: string;
 }
@@ -27,6 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
   budget: { monthly_usd: 0, warn_at: 0.8, reserve_sends_per_day: 50 },
   subetha: { base_url: "https://subetha.us", events_topic: "", inbound: [] },
   setup_complete: false,
+  redact_cards: false,
+  redact_keep_original: false,
   budget_notified: "",
 };
 

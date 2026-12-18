@@ -5,8 +5,8 @@ in a public issue.
 
 ## Who can do what
 
-- **People** sign in with devicebasedauth.org; there are no passwords. A new production instance
-  can be claimed only by the account named in `OWNER_DBA_ACCOUNT`. Everyone else joins through a
+- **People** sign in with devicebasedauth.org; there are no passwords. A new deployed instance
+  (production or staging) can be claimed only by the account named in `OWNER_DBA_ACCOUNT`. Everyone else joins through a
   single-use invite.
 - **Roles.** Owner, admin and member. Members see only the mailboxes they belong to. Instance-wide
   rules, the drop action, filters and limits are admin-only.
@@ -16,6 +16,19 @@ in a public issue.
 - **Browser sessions** are `HttpOnly`, `SameSite=Lax` cookies (and `Secure` over https). Changes made with a cookie also need
   the `X-Requested-With: cloudmail` header, which other sites can't send. MCP refuses cross-origin
   `Origin` headers.
+
+## Card numbers (optional)
+
+With *Settings → Card numbers* (`redact_cards`), digit runs that look like card numbers (13 to
+19 digits, grouped by spaces or dashes or not, passing the Luhn check) are replaced by
+`[card ••••1234]` in new inbound mail before anything else sees it: the stored text and HTML,
+the subject and headers, the search index, snippets, rules and functions, AI input, webhooks,
+exports and every read through the API. The stored source becomes a message rebuilt from the
+redacted parts, marked `X-Cloudmail-Redacted`. The original is deleted unless an admin turns on
+*Keep the unredacted original*; then only admins signed in as people can read it
+(`get_message_raw` with `original`), and each read is audited. Attachments are not scanned, and
+mail stored before the setting was turned on is unchanged. The vectors are in
+`spec/vectors/redaction.json`.
 
 ## Mail is hostile
 

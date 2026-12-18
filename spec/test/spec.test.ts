@@ -5,6 +5,8 @@ import { evaluateRules, matches, validateRule, type MailFacts, type Matcher } fr
 import { parseAge, parseDate, parseQuery, parseSize, formatQuery } from "../src/search.ts";
 import { OPERATIONS, openApi, pathMatcher, scopesFor } from "../src/operations.ts";
 import scopeVectors from "../vectors/scopes.json" with { type: "json" };
+import redactionVectors from "../vectors/redaction.json" with { type: "json" };
+import { luhn, redactCardNumbers } from "../src/redact.ts";
 import { SCOPES } from "../src/actions.ts";
 import { s, validate } from "../src/schema.ts";
 import { normalizeFunctionResult } from "../src/functions.ts";
@@ -106,4 +108,14 @@ describe("operation scopes", () => {
     }
   });
   it("refuses an unknown operation", () => expect(() => scopesFor("nope")).toThrow());
+});
+
+describe("card-number redaction", () => {
+  for (const c of redactionVectors.cases) {
+    it(c.name, () => expect(redactCardNumbers(c.text)).toEqual({ text: c.expect, count: c.count }));
+  }
+  it("checks Luhn", () => {
+    expect(luhn("79927398713")).toBe(true);
+    expect(luhn("79927398710")).toBe(false);
+  });
 });

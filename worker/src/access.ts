@@ -29,7 +29,7 @@ export interface MessageRow {
   recipient: string; from_addr: string; from_name: string; to_json: string; cc_json: string; bcc_json: string; reply_to: string;
   subject: string; snippet: string; sent_at: number; received_at: number; size: number; has_attach: number; attachments_json: string;
   auth_json: string; status: string; unread: number; starred: number; archived: number; trashed: number; spam: number;
-  user_id: string | null; credential_id: string | null;
+  user_id: string | null; credential_id: string | null; redacted: number; original_key: string | null;
 }
 
 export async function requireMessage(ctx: OpCtx, id: string, scope: Scope): Promise<MessageRow> {

@@ -291,6 +291,9 @@ function Settings() {
         <label class="row">Label for SPF failures <input value={s.spf_fail_label} onChange={(e) => set({ spf_fail_label: (e.target as HTMLInputElement).value })} /></label>
         <label class="row">Largest message accepted (MB) <input type="number" min={1} max={25} value={Math.round(s.max_inbound_bytes / 1048576)} onChange={(e) => set({ max_inbound_bytes: +(e.target as HTMLInputElement).value * 1048576 })} /></label>
         <label class="row">Blocked attachment types <input value={(s.blocked_extensions ?? []).join(", ")} onChange={(e) => set({ blocked_extensions: (e.target as HTMLInputElement).value.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>
+        <h3>Card numbers</h3>
+        <label class="row"><input type="checkbox" checked={s.redact_cards} onChange={(e) => set({ redact_cards: (e.target as HTMLInputElement).checked })} /> Replace card numbers in new mail before it is stored, searched, sent to AI or exported</label>
+        <label class="row"><input type="checkbox" disabled={!s.redact_cards} checked={s.redact_keep_original} onChange={(e) => set({ redact_keep_original: (e.target as HTMLInputElement).checked })} /> Keep the unredacted original (readable only by admins, and audited)</label>
         <h3>AI features</h3>
         <p class="muted small">Off unless you turn them on. Message text sent to the model is marked as untrusted, and every feature counts toward the budget.</p>
         {aiFeatures.map(([f, label]) => <label class="row"><input type="checkbox" disabled={!s.ai_available} checked={(s.ai_features ?? []).includes(f)} onChange={(e) => set({ ai_features: (e.target as HTMLInputElement).checked ? [...(s.ai_features ?? []), f] : (s.ai_features ?? []).filter((x: string) => x !== f) })} /> {label}</label>)}
