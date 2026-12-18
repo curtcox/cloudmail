@@ -2,7 +2,8 @@
 
 Simple, web-based, agent-friendly email for domains on Cloudflare.
 
-Status: **phases 0 to 8 are built** (§13), except for the items listed below. This document holds
+Status: **phases 0 to 8 are built** (§13), except for the items listed below. Phase 9, instances
+and gateways (§2.1, §5.1), is planned; the work is in [TASKS.md](TASKS.md). This document holds
 the design. Where the build differs from it, the list below wins. How to run it is in
 [docs/self-hosting.md](docs/self-hosting.md), automation is in [docs/api.md](docs/api.md), and
 the security model is in [docs/security.md](docs/security.md).
@@ -36,7 +37,7 @@ the security model is in [docs/security.md](docs/security.md).
 
 - The *cloudmail endpoint* type and contract vectors on the SubEtha side (changes in the SubEtha
   repository).
-- Playwright end-to-end tests (`e2e/`), and a `TASKS.md` list.
+- Playwright end-to-end tests (`e2e/`).
 - JMAP and hosted mode (open questions Q6 and Q8).
 
 ## 1. Goals
@@ -95,6 +96,41 @@ Deviations, approved by the owner on 2026-12-18 and recorded in `AGENTS.md`:
   exist from day one (§9). Plan: add tally billing only if a hosted mode is built.
 - **§8.2 (new shared service).** cloudmail is an app-plus-service for an operator's own domains,
   not a generic shared service. Revisit if a hosted mode is built.
+
+### 2.1 Instances: one checkout, any domain
+
+The repository describes cloudmail, never a deployment. It holds no operator's host, account id,
+database id, owner or resource names. The only domains in it are `example.com` and `.test`, in
+examples and tests. A test enforces this.
+
+- **Instance files.** Each deployment is described by an instance file. The operator keeps it
+  wherever they keep their own configuration, usually in a repository of their own. For each
+  environment it gives:
+  - the Worker name;
+  - the host, or none (§5.1);
+  - the account id;
+  - resource names or a prefix;
+  - the D1 id;
+  - the email and AI providers;
+  - the auth mode;
+  - the owner.
+
+  `cloudmail instance render <file> --env <name>` writes a Wrangler config into a build directory,
+  and `pnpm deploy --instance <file> --env <name>` uses it. Prefixes keep several instances apart
+  in one account. One instance already serves many domains.
+- The checked-in `worker/wrangler.jsonc` keeps **local mode only**.
+  `examples/instance.example.json` shows a production and a staging environment on
+  `example.com`.
+- **Release builds.** Versions are tagged.
+  `pnpm build --instance <file> --env <name> --out <dir>` builds the Worker and UI reproducibly
+  from a tag. An operator can therefore:
+  - pin a commit;
+  - review an upgrade as a range of commits;
+  - read upgrade notes per version, listing migrations (`CHANGELOG.md`).
+- **Capture instances.** A deployed instance outside production can use `EMAIL_PROVIDER=capture`.
+  It then takes injected inbound mail and shows its outbox through admin operations, not the
+  local-only `/dev` routes. A staging instance therefore needs no mail DNS. Production refuses
+  `capture`.
 
 ## 3. Platform facts this plan relies on
 
@@ -233,6 +269,65 @@ cost_snapshots(day, product, qty, cost_usd, source)             -- source: billa
 - **Audit.** Every mutating request records the DBA credential id. Revoking a credential in DBA
   stops it at the next online check, and the audit log shows everything it did.
 
+### 5.1 Fronted mode: behind an operator's gateway
+
+Some operators already run a gateway with its own sign-in, authorization and audit. Such an
+operator can put cloudmail behind it with `AUTH_MODE=fronted`. Standalone mode, described above,
+stays the default.
+
+- **Entry points.** The Worker exports a `Front` entrypoint for
+  [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
+  `call(operation, input, principal)` covers every operation. Streaming calls cover raw MIME,
+  attachments, sanitized HTML, image-proxy fetches and the event stream. Only Workers that the
+  account owner binds can reach it.
+- **What is off.** The default `fetch()` serves `/health` only. These are off:
+  - OIDC sign-in, cookie sessions and invites;
+  - `/v1`, `/mcp` and `/auth/*`;
+  - the UI's own sign-in screen.
+
+  The renderer gives a fronted instance no route and no `workers.dev` address. `email()`, the
+  queues and cron work as before.
+- **Principal assertion.** The contract is in `spec/src/front.ts`, with conformance vectors:
+
+  | Field | Meaning |
+  |---|---|
+  | `subject` | The gateway's stable id for the person, such as a DBA account |
+  | `display_name` | The person's name |
+  | `credential_id` | The gateway's credential id |
+  | `device_name` | The device's name |
+  | `agent` | Whether the caller is an agent |
+  | `scopes` | The cloudmail scopes the gateway allows for this call |
+  | `resources` | Optional resource limits, such as `mailbox:<id>` |
+  | `request_id` | The gateway's reference, kept in cloudmail's audit log |
+
+  cloudmail intersects the scopes with the user's role, then applies everything it applies to
+  its own principals:
+  - mailbox membership;
+  - agent holds;
+  - operations only a person may do;
+  - intent policy and confirmed destinations;
+  - throttles and the budget.
+- **Users.** The subject in `FRONTED_OWNER` becomes the owner on its first call. An admin adds
+  other subjects. Invites are refused.
+- **Operation scopes.** Each operation declares every scope it can need, including scopes that
+  depend on its input. For example, `set_rule_state` to `live` needs `rules:enable`. `scopesFor(op,
+  input)` in `@cloudmail/spec` exports this, so a gateway can require its own, stronger check
+  before calling. A test fails if a handler checks a scope that the declaration doesn't name.
+- **Tighten-only limits.** The scope `admin:rates:tighten` allows `set_limit` only when the new
+  limit is no looser than the one in effect, which cloudmail checks itself. A gateway or a role
+  can then allow lowering limits more freely than raising them.
+- **Spec package.** `@cloudmail/spec` is built and installable at a pinned version without the
+  rest of the repository. It exports the operation list, the input schemas, `scopesFor`, the
+  principal assertion and a typed client for a `Front` binding.
+- **Event sink.** An optional `EVENTS` binding receives audit entries and mailbox events. It is a
+  service binding with `record(batch)`, or a queue. Delivery is at least once, with ids for
+  deduplication, and no message bodies. The sink works in standalone mode too.
+- **Embeddable UI.** The UI builds under a base path. `mount(element, { transport, basePath })`
+  takes a transport, which is a fetch that the host page authorizes. It has no sign-in screen.
+  Images, attachments and live events also go through the transport, as blobs and fetch-read
+  streams, because a gateway that authorizes by header can't authorize a plain `<img>` or
+  WebSocket. The docs list the CSP that the host page needs for the sandboxed HTML frame.
+
 ## 6. Web UI
 
 A static single-page app (Preact and signals, built with Vite, as in SubEtha Chat), served from
@@ -364,6 +459,9 @@ may enable them.
 - **Filtering.** Domain-wide or address-wide block and allow lists (address, domain, IP),
   SPF/DKIM/DMARC enforcement levels, size and attachment-type limits, and an optional AI spam
   classifier.
+- **Redaction** (optional). Card numbers, meaning digit runs that pass the Luhn check, are
+  replaced before the parsed text is stored, indexed, put in a snippet, sent to AI, exported or
+  read by an agent. The raw original is kept only if the admin chooses.
 - **Routing.** A visual table from address to destinations (mailbox, external forward, SubEtha
   topic, webhook, function), with the same dry run used for rules.
 - **Rate monitoring.** Charts of inbound and outbound mail per domain, address, user, credential
@@ -499,6 +597,7 @@ cli/             cloudmail CLI (generated from spec + hand-written fixtures/tool
 costs.yaml       Cloudflare rates with sources (§9)
 docs/            self-hosting guide, admin guide, API/MCP docs, security notes
 e2e/             Playwright against wrangler dev
+examples/        instance files for example.com (§2.1)
 ```
 
 - **Local mode.** It needs no Cloudflare account. `wrangler dev` with Miniflare D1, R2, Queues
@@ -506,7 +605,7 @@ e2e/             Playwright against wrangler dev
   *Outbox* viewer instead of being sent. `Authorization: LocalDev <name>` stands in for DBA,
   as in DBA's own local mode, and a stub AI provider gives deterministic answers.
 - **Self-hosting guide.** Prerequisites (Workers Paid, a zone with no foreign MX records), the
-  API token scopes, `wrangler deploy`, first-owner bootstrap, adding a domain, Cloudflare billing
+  API token scopes, instance files (§2.1), `wrangler deploy`, first-owner bootstrap, adding a domain, Cloudflare billing
   alerts, backup and restore.
 - **Export.** Self-serve and documented (PRINCIPLES §3.1.1): mbox per mailbox, plus JSON for
   everything else, with 256t bundle support once that schema is settled.
@@ -529,6 +628,7 @@ phase 1 onward, so cost history starts on day one.
 | 6 | **Costs** | `costs.yaml`, Billable Usage and GraphQL snapshots, cost views, reconciliation, budgets and hard caps |
 | 7 | **SubEtha** | Notify intent, topics → email, the cloudmail endpoint type in SubEtha, Chat mirroring, agent event stream, contracts with vectors in both repositories |
 | 8 | **Harden** | Self-serve export, self-hosting guide, security review (MIME parsing, HTML sanitization, SSRF in the image proxy and webhooks, prompt injection), conformance suite, search by meaning (optional) |
+| 9 | **Instances and gateways** | Instance files, release builds and capture instances (§2.1). Operation scopes, tighten-only limits, the spec package, fronted mode, the event sink and the embeddable UI (§5.1). Redaction (§8). |
 
 Phases 4 and 6 can run alongside 3 and 5 once phase 2 is done.
 
@@ -552,6 +652,9 @@ Phases 4 and 6 can run alongside 3 and 5 once phase 2 is done.
 - **Q8. Hosted mode.** If a hosted, tally-billed instance is ever wanted, cloudmail becomes a
   shared service under PRINCIPLES §8. That needs a price table and a decision on who supplies
   the Cloudflare account for each customer domain.
+- **Q9. Gateway contract versions.** A fronted instance and its gateway share the principal
+  assertion and the operation list. The gateway pins a cloudmail version. Should `/health` and
+  `Front` also report a contract version, and refuse a gateway built for another one?
 
 ## 15. References
 

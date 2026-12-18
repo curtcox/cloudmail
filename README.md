@@ -22,6 +22,7 @@ pnpm dev      # local mode on http://localhost:8787: no accounts needed, sign in
 - [docs/api.md](docs/api.md): REST, MCP, WebMCP, CLI.
 - [docs/security.md](docs/security.md): the security model.
 - [PLAN.md](PLAN.md): the design, and where the build differs from it.
+- [TASKS.md](TASKS.md): planned work.
 - [AGENTS.md](AGENTS.md): working in this repository.
 
 MIT licensed.

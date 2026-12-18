@@ -39,6 +39,10 @@ for q in cloudmail-inbound cloudmail-outbound cloudmail-tasks cloudmail-send-eve
 | `vars.OWNER_DBA_ACCOUNT` | leave empty for now (step 5) |
 | `d1_databases[0].database_id` | the id `wrangler d1 create` printed |
 
+These edits describe your deployment, not cloudmail, so keep them out of anything you send back
+to the cloudmail repository. Instance files kept outside the repository will replace this step
+(PLAN §2.1).
+
 `EMAIL_PROVIDER` is `cloudflare` (real sending) and `AI_PROVIDER` is `workers` (Workers AI). AI
 features stay off until an admin turns them on in Settings. To run without AI, set `AI_PROVIDER`
 to `none`.

@@ -19,6 +19,7 @@ ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vi
 cli/       cloudmail CLI (generated from the operation list)
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
+TASKS.md   planned work (Tasklines); check with `npx --yes github:curtcox/todo#v0.1.0 check --strict`
 ```
 
 ## Commands
@@ -38,6 +39,11 @@ and read what would have been sent at `/dev/outbox`.
 
 ## Conventions
 
+- **Stay generic.** Operators deploy cloudmail to their own Cloudflare domains. Code, config,
+  docs and tests name no operator's host, account, ids, owner or resource names; use
+  `example.com` and `.test`. A deployment's specifics belong in the operator's instance file
+  (PLAN §2.1), kept in their own repository. What one operator needs goes in as a general
+  option that any operator could use.
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
   in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
   for something an agent could use.
