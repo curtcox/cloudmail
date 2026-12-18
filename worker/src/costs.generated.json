@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "checked": "2026-12-18",
+  "fixed": {
+    "workers_paid": {
+      "description": "Workers Paid plan minimum",
+      "monthly_usd": 5,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    }
+  },
+  "products": {
+    "workers.requests": {
+      "product": "workers",
+      "description": "Worker invocations (HTTP, email, queue, cron)",
+      "included_per_month": 10000000,
+      "unit_usd": 3e-7,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    },
+    "workers.cpu_ms": {
+      "product": "workers",
+      "description": "Worker CPU time in milliseconds (not measurable per request in a Worker; billed figure comes from Billable Usage)",
+      "included_per_month": 30000000,
+      "unit_usd": 2e-8,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    },
+    "d1.rows_read": {
+      "product": "d1",
+      "description": "D1 rows read",
+      "included_per_month": 25000000000,
+      "unit_usd": 1e-9,
+      "source": "https://developers.cloudflare.com/d1/platform/pricing/"
+    },
+    "d1.rows_written": {
+      "product": "d1",
+      "description": "D1 rows written",
+      "included_per_month": 50000000,
+      "unit_usd": 0.000001,
+      "source": "https://developers.cloudflare.com/d1/platform/pricing/"
+    },
+    "r2.class_a": {
+      "product": "r2",
+      "description": "R2 writes and lists (class A)",
+      "included_per_month": 1000000,
+      "unit_usd": 0.0000045,
+      "source": "https://developers.cloudflare.com/r2/pricing/"
+    },
+    "r2.class_b": {
+      "product": "r2",
+      "description": "R2 reads (class B)",
+      "included_per_month": 10000000,
+      "unit_usd": 3.6e-7,
+      "source": "https://developers.cloudflare.com/r2/pricing/"
+    },
+    "queues.operations": {
+      "product": "queues",
+      "description": "Queue operations (a message is a write, a read and a delete)",
+      "included_per_month": 1000000,
+      "unit_usd": 4.0000000000000003e-7,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    },
+    "do.requests": {
+      "product": "durable_objects",
+      "description": "Durable Object requests (live updates, throttles)",
+      "included_per_month": 1000000,
+      "unit_usd": 1.5e-7,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    },
+    "email.sends": {
+      "product": "email_sending",
+      "description": "Outbound emails (each recipient counts)",
+      "included_per_month": 3000,
+      "unit_usd": 0.00035,
+      "source": "https://developers.cloudflare.com/email-service/platform/pricing/"
+    },
+    "workers_ai.input_tokens": {
+      "product": "workers_ai",
+      "description": "Workers AI input tokens (llama-3.3-70b-instruct-fp8-fast; 10,000 free neurons a day not modelled)",
+      "included_per_month": 0,
+      "unit_usd": 2.93e-7,
+      "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+    },
+    "workers_ai.output_tokens": {
+      "product": "workers_ai",
+      "description": "Workers AI output tokens (llama-3.3-70b-instruct-fp8-fast)",
+      "included_per_month": 0,
+      "unit_usd": 0.0000022530000000000003,
+      "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+    }
+  },
+  "free": [
+    "email.inbound",
+    "email.inbound_rejected",
+    "workers_ai.requests",
+    "functions.runs"
+  ],
+  "storage": {
+    "d1": {
+      "included_gb": 5,
+      "price_usd_per_gb_month": 0.75,
+      "source": "https://developers.cloudflare.com/d1/platform/pricing/"
+    },
+    "r2": {
+      "included_gb": 10,
+      "price_usd_per_gb_month": 0.015,
+      "source": "https://developers.cloudflare.com/r2/pricing/",
+      "note": "Rises to $0.0185 for new subscriptions from 2027-01-01 and for existing ones from 2027-03-15."
+    },
+    "durable_objects": {
+      "included_gb": 5,
+      "price_usd_per_gb_month": 0.2,
+      "source": "https://developers.cloudflare.com/workers/platform/pricing/"
+    }
+  },
+  "reconcile": {
+    "flag_gap_usd": 0.5,
+    "flag_gap_fraction": 0.2
+  }
+}

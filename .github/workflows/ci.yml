@@ -14,5 +14,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/generate-costs.mjs --check
       - run: pnpm typecheck
       - run: pnpm test

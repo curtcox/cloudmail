@@ -12,6 +12,8 @@ export interface Settings {
   budget: { monthly_usd: number; warn_at: number; reserve_sends_per_day: number };
   subetha: { base_url: string; events_topic: string; inbound: { topic: string; from: string; to: string[] }[] };
   setup_complete: boolean;
+  /** Internal: the last budget notice sent, as month:state. */
+  budget_notified: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   budget: { monthly_usd: 0, warn_at: 0.8, reserve_sends_per_day: 50 },
   subetha: { base_url: "https://subetha.us", events_topic: "", inbound: [] },
   setup_complete: false,
+  budget_notified: "",
 };
 
 // Cached per isolate for a few seconds: settings are read on every message.

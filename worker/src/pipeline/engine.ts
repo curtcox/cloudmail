@@ -2,6 +2,7 @@
 // every intent against policy, apply what is allowed, trace everything, and pause rules that misbehave.
 import { actionKind, IRREVERSIBLE, matches, usesAi, type Action, type FunctionManifest, type MailFacts, type Rule } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
+import { assertSpendAllowed } from "../budget.ts";
 import { r2Get, type Svc } from "../db.ts";
 import { notify } from "../durable/hub.ts";
 import { publishEvent } from "../events.ts";
@@ -58,6 +59,10 @@ async function threadFacts(svc: Svc, m: MessageCtx) {
 
 /** Run a function for a message. Store changes are written only when `persist`. */
 export async function invokeFunction(svc: Svc, rule: RuleRow, m: MessageCtx, persist: boolean) {
+  try { await assertSpendAllowed(svc, "function"); } catch (e) {
+    // Over budget, functions are skipped rather than failed, so they are not paused for it.
+    return { ok: true as const, intents: [], logs: [`skipped: ${(e as Error).message}`], ms: 0 };
+  }
   const code = rule.code_hash ? await loadCode(svc, rule.code_hash) : null;
   if (!code) return { ok: false as const, error: "function code is missing", logs: [], ms: 0 };
   const store = parseJson<Record<string, unknown>>((await svc.db.first<{ json: string }>("SELECT json FROM function_store WHERE rule_id = ?", rule.id))?.json, {});
