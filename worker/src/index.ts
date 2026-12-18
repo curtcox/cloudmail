@@ -1,4 +1,6 @@
+import { SPEC_VERSION } from "@cloudmail/spec";
 import { createApp } from "./app.ts";
+import { isFronted } from "./auth/fronted.ts";
 import { makeSvc } from "./db.ts";
 import type { Env, InboundJob, OutboundJob, TaskJob } from "./env.ts";
 import { emailFromCloudflare, handleEmail, processInbound } from "./inbound.ts";
@@ -6,12 +8,20 @@ import { runTask } from "./tasks.ts";
 import { runCron } from "./cron.ts";
 
 export { HubDO } from "./durable/hub.ts";
+export { Front } from "./front.ts";
 export { LimiterDO } from "./durable/limiter.ts";
 
 const app = createApp();
 
+/** Fronted mode (PLAN §5.1): the public fetch() serves /health only; the gateway uses Front. */
+function frontedFetch(req: Request): Response {
+  const headers = { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+  if (new URL(req.url).pathname === "/health") return new Response(JSON.stringify({ ok: true, version: SPEC_VERSION, mode: "fronted" }), { headers });
+  return new Response(JSON.stringify({ error: { code: "not_found", message: "this instance is reached through its gateway" } }), { status: 404, headers });
+}
+
 export default {
-  fetch: app.fetch,
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => (isFronted(env) ? frontedFetch(req) : app.fetch(req, env, ctx)),
 
   async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext) {
     const svc = makeSvc(env, (p) => ctx.waitUntil(p));

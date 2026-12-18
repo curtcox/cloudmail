@@ -4,7 +4,7 @@ import { OPERATIONS } from "@cloudmail/spec";
 import type { AppEnv } from "./app.ts";
 import { authenticate, isLocal } from "./auth/session.ts";
 import { mailboxesFor } from "./access.ts";
-import { makeSvc } from "./db.ts";
+import { makeSvc, type Svc } from "./db.ts";
 import { hubStub } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
 import { handleEmail } from "./inbound.ts";
@@ -26,6 +26,29 @@ export function capBytes(max: number): TransformStream<Uint8Array, Uint8Array> {
       if (seen >= max) controller.terminate();
     },
   });
+}
+
+const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+/** Fetch a remote image for a URL this instance signed (get_message_html puts them in its HTML). */
+export async function imageProxy(svc: Svc, u: string, s: string): Promise<Response> {
+  if (!(await verifyProxy(await instanceSecret(svc), u, s))) return text("bad signature", 403);
+  let url: URL;
+  try { url = new URL(u); } catch { return text("bad url", 400); }
+  // Follow redirects by hand so every hop gets the same checks (a public host could redirect inward).
+  let r: Response | null = null;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!["http:", "https:"].includes(url.protocol) || isPrivateHost(url.hostname) || url.username || url.password) return text("refused", 403);
+    r = await providerFetch(url.toString(), { headers: { "user-agent": "cloudmail-image-proxy/1", accept: "image/*" }, redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const loc = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (!loc) break;
+    try { url = new URL(loc, url); } catch { return text("bad redirect", 502); }
+    r = null;
+  }
+  const type = r?.headers.get("content-type") ?? "";
+  if (!r?.ok || !r.body || !type.startsWith("image/") || type.includes("svg")) return text("not an image", 502);
+  if (Number(r.headers.get("content-length") ?? 0) > IMAGE_MAX) return text("too large", 413);
+  return new Response(r.body.pipeThrough(capBytes(IMAGE_MAX)), { headers: { "content-type": type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
 }
 
 export function registerExtraRoutes(app: Hono<AppEnv>) {
@@ -59,28 +82,7 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
   }
 
   // Signed remote-image proxy: no cookies needed (sandboxed frames send none), only signed URLs.
-  app.get("/v1/image-proxy", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    const u = c.req.query("u") ?? "";
-    const s = c.req.query("s") ?? "";
-    if (!(await verifyProxy(await instanceSecret(svc), u, s))) return c.text("bad signature", 403);
-    let url: URL;
-    try { url = new URL(u); } catch { return c.text("bad url", 400); }
-    // Follow redirects by hand so every hop gets the same checks (a public host could redirect inward).
-    let r: Response | null = null;
-    for (let hop = 0; hop < 4; hop++) {
-      if (!["http:", "https:"].includes(url.protocol) || isPrivateHost(url.hostname) || url.username || url.password) return c.text("refused", 403);
-      r = await providerFetch(url.toString(), { headers: { "user-agent": "cloudmail-image-proxy/1", accept: "image/*" }, redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null);
-      const loc = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
-      if (!loc) break;
-      try { url = new URL(loc, url); } catch { return c.text("bad redirect", 502); }
-      r = null;
-    }
-    const type = r?.headers.get("content-type") ?? "";
-    if (!r?.ok || !r.body || !type.startsWith("image/") || type.includes("svg")) return c.text("not an image", 502);
-    if (Number(r.headers.get("content-length") ?? 0) > IMAGE_MAX) return c.text("too large", 413);
-    return new Response(r.body.pipeThrough(capBytes(IMAGE_MAX)), { headers: { "content-type": type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });
-  });
+  app.get("/v1/image-proxy", async (c) => imageProxy(makeSvc(c.env, (p) => c.executionCtx.waitUntil(p)), c.req.query("u") ?? "", c.req.query("s") ?? ""));
 
   // Local mode: inject a message as if Email Routing delivered it.
   app.post("/dev/inbound", async (c) => {

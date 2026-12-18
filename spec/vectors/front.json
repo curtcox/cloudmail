@@ -1,0 +1,33 @@
+{
+  "description": "Fronted mode principal assertions (PLAN §5.1, spec/src/front.ts): which are valid, what scopes they give a role, and which resources they allow.",
+  "assertions": [
+    { "name": "minimal", "valid": true, "assertion": { "subject": "acct_1", "agent": false, "scopes": ["mail:read"] } },
+    { "name": "complete", "valid": true, "assertion": { "subject": "acct_1", "display_name": "Ann", "credential_id": "cred_9", "device_name": "Laptop", "agent": true, "scopes": ["cloudmail:mail:read", "other:thing"], "resources": ["mailbox:mb_1", "from:ann@example.com"], "request_id": "req-42" } },
+    { "name": "null optional fields", "valid": true, "assertion": { "subject": "acct_1", "agent": false, "scopes": [], "credential_id": null, "device_name": null } },
+    { "name": "unknown fields are ignored", "valid": true, "assertion": { "subject": "acct_1", "agent": false, "scopes": [], "gateway_extra": 1 } },
+    { "name": "no subject", "valid": false, "assertion": { "agent": false, "scopes": [] } },
+    { "name": "empty subject", "valid": false, "assertion": { "subject": "", "agent": false, "scopes": [] } },
+    { "name": "agent must be a boolean", "valid": false, "assertion": { "subject": "acct_1", "agent": "yes", "scopes": [] } },
+    { "name": "no scopes list", "valid": false, "assertion": { "subject": "acct_1", "agent": false } },
+    { "name": "a resource needs a kind", "valid": false, "assertion": { "subject": "acct_1", "agent": false, "scopes": [], "resources": ["mb_1"] } },
+    { "name": "credential ids are plain", "valid": false, "assertion": { "subject": "acct_1", "agent": false, "scopes": [], "credential_id": "a b" } }
+  ],
+  "holds": [
+    { "name": "asserted and in the role", "scopes": ["mail:read"], "role": "member", "scope": "mail:read", "expect": true },
+    { "name": "prefixed form", "scopes": ["cloudmail:mail:send"], "role": "member", "scope": "mail:send", "expect": true },
+    { "name": "not asserted", "scopes": ["mail:read"], "role": "owner", "scope": "mail:send", "expect": false },
+    { "name": "asserted but not in the role", "scopes": ["admin:rates"], "role": "member", "scope": "admin:rates", "expect": false },
+    { "name": "a broader scope satisfies a narrower one", "scopes": ["admin:rates"], "role": "admin", "scope": "admin:rates:tighten", "expect": true },
+    { "name": "but not the other way", "scopes": ["admin:rates:tighten"], "role": "admin", "scope": "admin:rates", "expect": false },
+    { "name": "another service's scope", "scopes": ["subetha:publish"], "role": "owner", "scope": "session", "expect": false }
+  ],
+  "resources": [
+    { "name": "no list allows", "resource": "mailbox:mb_1", "expect": true },
+    { "name": "listed", "resources": ["mailbox:mb_1"], "resource": "mailbox:mb_1", "expect": true },
+    { "name": "not listed", "resources": ["mailbox:mb_1"], "resource": "mailbox:mb_2", "expect": false },
+    { "name": "other kinds stay open", "resources": ["mailbox:mb_1"], "resource": "from:ann@example.com", "expect": true },
+    { "name": "prefix", "resources": ["label:receipts*"], "resource": "label:receipts/2026", "expect": true },
+    { "name": "prefix miss", "resources": ["label:receipts*"], "resource": "label:bills", "expect": false },
+    { "name": "no resource asked about", "resources": ["mailbox:mb_1"], "expect": true }
+  ]
+}

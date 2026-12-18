@@ -9,6 +9,7 @@ export function actorOf(p: Principal | null): string {
 
 export async function audit(svc: Svc, p: Principal | null, action: string, target = "", detail: Record<string, unknown> = {}) {
   const at = Date.now();
+  if (p?.requestId) detail = { ...detail, request_id: p.requestId };
   const actor = actorOf(p);
   const r = await svc.db.run("INSERT INTO audit (at, actor, credential_id, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
     at, actor, p?.credentialId ?? null, action, target, JSON.stringify(detail));

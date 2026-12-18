@@ -1,5 +1,6 @@
 export * from "./actions.ts";
 export * from "./errors.ts";
+export * from "./front.ts";
 export * from "./functions.ts";
 export * from "./instance.ts";
 export * from "./operations.ts";

@@ -100,6 +100,9 @@ export async function authenticateOptional(svc: Svc, req: Request): Promise<Prin
 }
 
 export async function authenticate(svc: Svc, req: Request): Promise<Principal> {
+  // Fronted mode: only the gateway's assertion, passed in by Front.request, identifies anyone.
+  if (svc.env.FRONT_PRINCIPAL) return svc.env.FRONT_PRINCIPAL;
+  if (svc.env.AUTH_MODE === "fronted") throw new ApiError("unauthorized", "this instance is fronted by a gateway; call it through its Front entrypoint");
   const p = await authenticateOptional(svc, req);
   if (!p) throw new ApiError("unauthorized", "sign in with devicebasedauth.org, or send a DBA credential (Authorization: DBA … with a DPoP header)");
   return p;

@@ -45,6 +45,8 @@ export interface Env {
   /** Optional event sink (PLAN §5.1): a queue, or a service binding with record(batch). */
   EVENTS?: Queue<unknown> | { record(batch: unknown[]): Promise<void> };
   EVENTS_KIND?: "queue" | "service" | string;
+  /** Internal: the principal a Front.request call asserted (never a binding or variable). */
+  FRONT_PRINCIPAL?: import("./auth/principal.ts").Principal;
   /** Test only: lets tests run queue consumers synchronously. */
   SYNC_QUEUES?: string;
 }

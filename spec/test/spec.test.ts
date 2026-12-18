@@ -7,6 +7,9 @@ import { OPERATIONS, openApi, pathMatcher, scopesFor } from "../src/operations.t
 import scopeVectors from "../vectors/scopes.json" with { type: "json" };
 import redactionVectors from "../vectors/redaction.json" with { type: "json" };
 import { luhn, redactCardNumbers } from "../src/redact.ts";
+import frontVectors from "../vectors/front.json" with { type: "json" };
+import { checkAssertion, frontHolds, frontResourceAllows } from "../src/front.ts";
+import { roleScopes, type Role, type Scope } from "../src/actions.ts";
 import { SCOPES } from "../src/actions.ts";
 import { s, validate } from "../src/schema.ts";
 import { normalizeFunctionResult } from "../src/functions.ts";
@@ -118,4 +121,10 @@ describe("card-number redaction", () => {
     expect(luhn("79927398713")).toBe(true);
     expect(luhn("79927398710")).toBe(false);
   });
+});
+
+describe("fronted mode principal assertions", () => {
+  for (const c of frontVectors.assertions) it(`assertion: ${c.name}`, () => expect(checkAssertion(c.assertion).length === 0).toBe(c.valid));
+  for (const c of frontVectors.holds) it(`holds: ${c.name}`, () => expect(frontHolds({ scopes: c.scopes }, roleScopes(c.role as Role), c.scope as Scope)).toBe(c.expect));
+  for (const c of frontVectors.resources) it(`resources: ${c.name}`, () => expect(frontResourceAllows((c as { resources?: string[] }).resources, (c as { resource?: string }).resource)).toBe(c.expect));
 });

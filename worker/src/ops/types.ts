@@ -6,7 +6,7 @@ export interface OpCtx extends Svc {
   req: Request | null;
   dryRun: boolean;
   idempotencyKey: string | null;
-  via: "rest" | "mcp";
+  via: "rest" | "mcp" | "front";
 }
 
 // Inputs are validated against the operation's schema before a handler sees them.

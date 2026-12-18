@@ -17,6 +17,34 @@ in a public issue.
   the `X-Requested-With: cloudmail` header, which other sites can't send. MCP refuses cross-origin
   `Origin` headers.
 
+## Fronted mode: what Front trusts
+
+With `AUTH_MODE=fronted`, cloudmail has no sign-in of its own. Its public `fetch()` answers
+`/health` and nothing else, and there is no route or `workers.dev` address. The only way in is
+the `Front` entrypoint, which only Workers the account owner binds to it can call. cloudmail
+therefore trusts **whoever can bind it**: a principal assertion is believed because the binding
+is the authentication. Keep the gateway's Worker, and the rights to deploy Workers in that
+account, as protected as the mail itself.
+
+What the assertion can and can't do:
+
+- **Identity.** `subject` names a user. Unknown subjects are refused, except `FRONTED_OWNER`,
+  which becomes the owner on its first call while the instance has none. Admins add others with
+  `add_user`; invites are refused.
+- **Scopes.** The asserted scopes are intersected with the user's role. A gateway can narrow
+  what a person may do but never widen it: a member stays a member whatever it asserts.
+- **Resources.** `resources` narrow further, per kind (`mailbox:`, `from:`, `label:`).
+- **Agents.** `agent: true` gets every agent rule: held sends, no rule enablement, no
+  person-only operations such as approvals or role changes. The gateway decides whether a caller
+  is an agent, so a gateway that marks agents as people removes those holds.
+- **Credentials.** `credential_id` (stored as `gw:<id>`) is what per-credential throttles,
+  pauses and approvals key on. A paused credential is refused.
+- **Audit.** `request_id` is kept with every audit entry, so both logs can be joined.
+
+Everything else, intent policy, confirmed destinations, throttles, the budget and redaction,
+applies exactly as in standalone mode. The contract and its vectors are in `spec/src/front.ts`
+and `spec/vectors/front.json`.
+
 ## Card numbers (optional)
 
 With *Settings → Card numbers* (`redact_cards`), digit runs that look like card numbers (13 to

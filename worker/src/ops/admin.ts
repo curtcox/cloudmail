@@ -37,12 +37,27 @@ export const adminHandlers: Handlers = {
   },
 
   async create_invite(ctx, input: { role: "admin" | "member"; name?: string; mailboxes?: string[] }) {
+    if (ctx.env.AUTH_MODE === "fronted") throw new ApiError("not_configured", "a fronted instance has no sign-in of its own, so no invites; add people with add_user", { reason: "fronted" });
     requireHuman(ctx, "Inviting people");
     if (input.role === "admin" && ctx.principal.role !== "owner") throw new ApiError("forbidden", "only the owner can invite admins");
     const code = randomSecret(18);
     await ctx.db.run("INSERT INTO invites (code_hash, role, name, mailboxes, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", await sha256Hex(code), input.role, input.name ?? "", JSON.stringify(input.mailboxes ?? []), ctx.principal.userId, ctx.now, ctx.now + 7 * 86_400_000);
     await audit(ctx, ctx.principal, "invite.create", input.name ?? "", { role: input.role });
     return { url: `${ctx.env.PUBLIC_URL.replace(/\/$/, "")}/auth/invite/${code}`, expires_at: ctx.now + 7 * 86_400_000, note: "Single use; share it privately. The person signs in with devicebasedauth.org to claim it." };
+  },
+
+  async add_user(ctx, input: { subject: string; role: "admin" | "member"; name?: string; mailboxes?: string[] }) {
+    requireHuman(ctx, "Adding people");
+    if (input.role === "admin" && ctx.principal.role !== "owner") throw new ApiError("forbidden", "only the owner can add admins");
+    const existing = await ctx.db.first<{ id: string; removed_at: number | null }>("SELECT id, removed_at FROM users WHERE dba_account = ?", input.subject);
+    if (existing && !existing.removed_at) throw new ApiError("conflict", `${input.subject} is already a member`);
+    for (const mb of input.mailboxes ?? []) if (!(await ctx.db.first("SELECT 1 FROM mailboxes WHERE id = ?", mb))) throw new ApiError("validation_failed", `no mailbox ${mb}`);
+    const id = existing?.id ?? newId("u");
+    if (existing) await ctx.db.run("UPDATE users SET role = ?, name = ?, removed_at = NULL WHERE id = ?", input.role, input.name ?? "", id);
+    else await ctx.db.run("INSERT INTO users (id, dba_account, name, role, created_at) VALUES (?, ?, ?, ?, ?)", id, input.subject, input.name ?? "", input.role, ctx.now);
+    for (const mb of input.mailboxes ?? []) await ctx.db.run("INSERT OR IGNORE INTO mailbox_members (mailbox_id, user_id) VALUES (?, ?)", mb, id);
+    await audit(ctx, ctx.principal, "user.add", id, { subject: input.subject, role: input.role });
+    return { id, subject: input.subject, role: input.role, name: input.name ?? "", mailboxes: input.mailboxes ?? [] };
   },
 
   async update_user(ctx, input: { id: string; role?: "owner" | "admin" | "member"; name?: string }) {

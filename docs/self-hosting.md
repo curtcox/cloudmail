@@ -161,6 +161,54 @@ These need `admin:routing`, and every instance that sends mail refuses them. Pro
 captures: the instance file refuses it, and a production Worker deployed with
 `EMAIL_PROVIDER=capture` fails its sends instead of keeping them.
 
+## Running behind a gateway (fronted mode)
+
+If you already run a gateway with its own sign-in, authorization and audit, put cloudmail
+behind it. In the instance file:
+
+```json
+"production": {
+  "worker": "cloudmail", "production": true,
+  "public_url": "https://gateway.example.com/mail",
+  "account_id": "…", "prefix": "cloudmail", "d1_id": "…",
+  "email_provider": "cloudflare", "ai_provider": "workers",
+  "auth": { "mode": "fronted", "owner": "<the gateway's subject for you>" }
+}
+```
+
+There is no `host`: the instance gets no route and no `workers.dev` address, and its `fetch()`
+serves only `/health`. `public_url` is where people reach it through the gateway, for links in
+notifications. Mail still arrives through Email Routing, and queues and cron work as before.
+
+Bind it from the gateway's Wrangler config:
+
+```jsonc
+"services": [{ "binding": "CLOUDMAIL", "service": "cloudmail", "entrypoint": "Front" }]
+```
+
+and call it with a principal assertion for each request (`FrontBinding` and
+`PrincipalAssertion` in `@cloudmail/spec`):
+
+```ts
+const who = { subject: user.id, display_name: user.name, agent: false, scopes: ["mail:read", "mail:organize"], request_id: requestId };
+const r = await env.CLOUDMAIL.call("list_threads", { q: "is:unread" }, who);
+if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
+```
+
+| Method | For |
+|---|---|
+| `call(operation, input, principal)` | every JSON operation; errors come back as `{ ok: false, status, error }` |
+| `stream(operation, input, principal)` | raw MIME, attachments, sanitized HTML, mbox export |
+| `events(mailbox, principal)` | a mailbox's live events as Server-Sent Events |
+| `image(url, signature)` | the signed image-proxy URLs in `get_message_html` |
+| `request(request, principal)` | the REST surface (`/v1/…`), e.g. for an embedded UI |
+| `health()` | version and mode |
+
+`scopesFor(operation, input)` tells the gateway every scope a call can need, so it can require
+its own, stronger check first. The first call with the `FRONTED_OWNER` subject makes that person
+the owner; add others with `add_user`. Read *Fronted mode: what Front trusts* in
+[security.md](security.md) before you deploy.
+
 ## Event sink (optional)
 
 To keep audit entries and mailbox events in your own systems, add an `events` entry to an

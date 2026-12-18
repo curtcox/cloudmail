@@ -16,7 +16,7 @@ import { registerExtraRoutes } from "./routes.ts";
 export type AppEnv = { Bindings: Env };
 
 /** Run one operation for a principal: scope check, validation, idempotency, handler, metering. */
-export async function runOperation(svc: Svc, principal: Principal, op: Operation, raw: Record<string, unknown>, opts: { req: Request | null; via: "rest" | "mcp"; coerce: boolean; dryRun?: boolean; idempotencyKey?: string | null }): Promise<unknown> {
+export async function runOperation(svc: Svc, principal: Principal, op: Operation, raw: Record<string, unknown>, opts: { req: Request | null; via: "rest" | "mcp" | "front"; coerce: boolean; dryRun?: boolean; idempotencyKey?: string | null }): Promise<unknown> {
   if (op.scope && !principal.holds(op.scope)) {
     throw new ApiError("forbidden", `${op.name} needs the cloudmail:${op.scope} scope, which this ${principal.isAgent ? "credential" : "role"} does not have`, { reason: "missing_scope", scope: `cloudmail:${op.scope}` });
   }
@@ -78,7 +78,7 @@ export function createApp() {
     c.res.headers.set("referrer-policy", "no-referrer");
   });
 
-  app.get("/health", (c) => c.json({ ok: true, version: SPEC_VERSION }));
+  app.get("/health", (c) => c.json({ ok: true, version: SPEC_VERSION, mode: c.env.AUTH_MODE === "fronted" ? "fronted" : "standalone" }));
   app.get("/v1/openapi.json", (c) => c.json(openApi({ serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
   app.get("/v1/schemas/rule.json", (c) => c.json(RULE_SCHEMA));
 
