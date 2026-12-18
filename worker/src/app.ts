@@ -10,6 +10,7 @@ import type { Env } from "./env.ts";
 import { ApiError, toApiError } from "./errors.ts";
 import { handlerFor } from "./ops/index.ts";
 import type { OpCtx } from "./ops/types.ts";
+import { registerMcp } from "./mcp.ts";
 import { registerExtraRoutes } from "./routes.ts";
 
 export type AppEnv = { Bindings: Env };
@@ -63,6 +64,7 @@ export function createApp() {
 
   registerAuthRoutes(app);
   registerExtraRoutes(app);
+  registerMcp(app);
 
   for (const op of OPERATIONS) {
     const path = op.path.replace(/\{(\w+)\}/g, ":$1");

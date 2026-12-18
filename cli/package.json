@@ -1,0 +1,19 @@
+{
+  "name": "@cloudmail/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "cloudmail": "./src/bin.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@cloudmail/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

@@ -1,4 +1,5 @@
 // The TASKS queue consumer: webhook deliveries, SubEtha publishes, provider send events, mirrors.
+import { providerFetch } from "./providers/http.ts";
 import type { Svc } from "./db.ts";
 import type { TaskJob } from "./env.ts";
 import { isPrivateHost } from "./mail/html.ts";
@@ -32,7 +33,7 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       let ok = false;
       let status = 0;
       try {
-        const r = await fetch(url, { method: "POST", headers, body: job.body, signal: AbortSignal.timeout(10_000) });
+        const r = await providerFetch(url.toString(), { method: "POST", headers, body: job.body, signal: AbortSignal.timeout(10_000) });
         status = r.status;
         ok = r.ok;
       } catch (e) { status = 0; console.warn("webhook failed", url.host, (e as Error).message); }
@@ -53,7 +54,7 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       let ok = false;
       let status = 0;
       try {
-        const r = await fetch(`${base}/${topic.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers, body: job.message.slice(0, 4000), signal: AbortSignal.timeout(10_000) });
+        const r = await providerFetch(`${base}/${topic.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers, body: job.message.slice(0, 4000), signal: AbortSignal.timeout(10_000) });
         ok = r.ok; status = r.status;
       } catch (e) { console.warn("subetha publish failed", (e as Error).message); }
       await setIntent(svc, job.intentId, ok ? "applied" : "failed", ok ? null : `SubEtha answered ${status || "error"}`);

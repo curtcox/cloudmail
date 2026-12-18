@@ -20,11 +20,14 @@ export async function enqueueTask(svc: Svc, job: TaskJob) {
 export async function publishEvent(svc: Svc, item: PublishItem) {
   if (item.kind === "webhook") return enqueueTask(svc, { kind: "webhook", url: item.url, body: item.body, ruleId: item.ruleId, intentId: item.intentId });
   if (item.kind === "subetha") return enqueueTask(svc, { kind: "subetha", topic: item.topic, title: item.title, message: item.message, priority: item.priority, click: item.click, intentId: item.intentId });
-  const hooks = await svc.db.all<{ id: string; url: string; events_json: string; mailbox_id: string | null; secret: string }>("SELECT id, url, events_json, mailbox_id, secret FROM webhooks WHERE failures < 50");
+  const hooks = await svc.db.all<{ id: string; url: string; events_json: string; mailbox_id: string | null; secret: string; created_by: string; role: string | null }>("SELECT w.id, w.url, w.events_json, w.mailbox_id, w.secret, w.created_by, u.role FROM webhooks w LEFT JOIN users u ON u.id = w.created_by WHERE w.failures < 50");
   const body = JSON.stringify({ ...item.event, at: svc.now });
+  const mailbox = typeof item.event.mailbox === "string" ? item.event.mailbox : null;
+  const members = mailbox && hooks.length ? new Set((await svc.db.all<{ user_id: string }>("SELECT user_id FROM mailbox_members WHERE mailbox_id = ?", mailbox)).map((r) => r.user_id)) : new Set<string>();
   for (const h of hooks) {
     if (!parseJson<string[]>(h.events_json, []).includes(item.event.type)) continue;
-    if (h.mailbox_id && item.event.mailbox && h.mailbox_id !== item.event.mailbox) continue;
+    // A webhook only hears about mail its creator can read; instance events go to admins' hooks.
+    if (mailbox ? (!members.has(h.created_by) || (h.mailbox_id && h.mailbox_id !== mailbox)) : (h.mailbox_id || (h.role !== "owner" && h.role !== "admin"))) continue;
     await enqueueTask(svc, { kind: "webhook", url: h.url, body, secret: h.secret, webhookId: h.id });
   }
   const settings = await getSettings(svc);
