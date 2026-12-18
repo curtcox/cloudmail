@@ -21,6 +21,8 @@ ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vi
            (build:embed → dist-embed/); every request goes through src/transport.ts
 cli/       cloudmail CLI (generated from the operation list), `cloudmail instance render`
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
+e2e/       Playwright against wrangler dev (local mode, fresh database on port 8799), including the
+           embedded UI on a stand-in host page
 examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
 scripts/   build.ts (release builds), deploy.ts, generate-costs.mjs
@@ -39,6 +41,7 @@ pnpm check         # cost-model drift + typecheck + tests, as CI runs them
 pnpm run build --instance <file> --env <name> --out <dir>   # reproducible release build
 pnpm run deploy --instance <file> --env <name>   # build, migrate, deploy (docs/self-hosting.md)
 spec/scripts/check-package.sh   # pack @cloudmail/spec, install it in an empty project, typecheck
+pnpm e2e           # Playwright end-to-end tests (E2E_CHANNEL=chrome to use an installed Chrome)
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with

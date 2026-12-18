@@ -14,7 +14,8 @@
     "costs": "node scripts/generate-costs.mjs",
     "check": "node scripts/generate-costs.mjs --check && pnpm typecheck && pnpm test",
     "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts",
-    "cloudmail": "node --experimental-strip-types --no-warnings cli/src/bin.ts"
+    "cloudmail": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
+    "e2e": "pnpm --filter @cloudmail/e2e e2e"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

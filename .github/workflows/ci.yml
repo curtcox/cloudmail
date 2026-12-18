@@ -34,3 +34,30 @@ jobs:
           pnpm run build --instance examples/instance.example.json --env production --out "$RUNNER_TEMP/b2"
           diff <(jq .files "$RUNNER_TEMP/b1/BUILD.json") <(jq .files "$RUNNER_TEMP/b2/BUILD.json")
           pnpm --filter @cloudmail/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/b1/wrangler.jsonc"
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 object ids, which actions/checkout can't fetch.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cloudmail/e2e exec playwright install --with-deps chromium
+      - name: Playwright against wrangler dev
+        run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7

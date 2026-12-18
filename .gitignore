@@ -9,3 +9,4 @@ test-results/
 playwright-report/
 build/
 dist-embed/
+e2e/.state/

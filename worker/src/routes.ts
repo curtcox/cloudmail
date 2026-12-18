@@ -107,7 +107,7 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
   app.get("/dev/outbox", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
     if (!isLocal(svc)) throw new ApiError("not_found", "only in local mode");
-    const list = await c.env.MAIL.list({ prefix: "capture/", limit: 100 });
+    const list = await c.env.MAIL.list({ prefix: "capture/", limit: 100, include: ["customMetadata"] });
     const items = await Promise.all(list.objects.map(async (o) => ({ key: o.key, uploaded: o.uploaded, meta: o.customMetadata ?? {} })));
     return c.json({ captured: items.sort((a, b) => +b.uploaded - +a.uploaded) });
   });

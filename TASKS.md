@@ -14,7 +14,7 @@ The design is in [PLAN.md](PLAN.md). Check this file with
 
 - [ ] Run against a real Cloudflare deployment and the live devicebasedauth.org issuer ^live-deploy who:curt needs:ops
   PLAN "Not built or not yet verified". So far the tests use Miniflare, a stubbed issuer and stubbed providers.
-- [ ] Playwright end-to-end tests against wrangler dev (`e2e/`) ^e2e who:claude needs:ts
+- [x] Playwright end-to-end tests against wrangler dev (`e2e/`) ^e2e who:claude needs:ts done:2026-12-18
 - [ ] The cloudmail endpoint type and contract vectors on the SubEtha side ^subetha-endpoint #external
   Changes in curtcox/subetha (PLAN §11).
 - [x] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci done:2026-12-18
