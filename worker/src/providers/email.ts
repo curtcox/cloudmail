@@ -1,5 +1,6 @@
 // Email sending adapters (PRINCIPLES §3.3.2): Cloudflare Email Service (the send_email binding's
-// structured form) in production, "capture" (stored in R2, never sent) in local mode and tests.
+// structured form) in production, "capture" (stored in R2, never sent) in local mode, tests and
+// capture instances. Production refuses capture.
 import type { Env } from "../env.ts";
 
 export interface SendRequest {
@@ -62,8 +63,24 @@ export function captureProvider(env: Env): EmailProvider {
   };
 }
 
+/** The provider an instance uses: EMAIL_PROVIDER, else cloudflare when the binding exists. */
+export function emailProviderName(env: Env): "cloudflare" | "capture" {
+  return (env.EMAIL_PROVIDER ?? (env.EMAIL ? "cloudflare" : "capture")) === "cloudflare" ? "cloudflare" : "capture";
+}
+
+/** A capture instance: outside production, outbound mail is kept rather than sent (PLAN §2.1). */
+export function isCaptureInstance(env: Env): boolean {
+  return emailProviderName(env) === "capture" && env.ENVIRONMENT !== "production";
+}
+
+/** Production never captures: a misconfigured instance fails its sends loudly instead. */
+function refusedProvider(): EmailProvider {
+  return { name: "refused", async send() { return { ok: false, permanent: true, code: "E_NOT_CONFIGURED", message: "production refuses EMAIL_PROVIDER=capture; set it to cloudflare and add the send_email binding" }; } };
+}
+
 export function emailProvider(env: Env): EmailProvider {
-  return (env.EMAIL_PROVIDER ?? (env.EMAIL ? "cloudflare" : "capture")) === "cloudflare" ? cloudflareProvider(env) : captureProvider(env);
+  if (emailProviderName(env) === "cloudflare") return cloudflareProvider(env);
+  return env.ENVIRONMENT === "production" ? refusedProvider() : captureProvider(env);
 }
 
 export { classify as classifySendError };

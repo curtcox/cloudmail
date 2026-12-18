@@ -152,6 +152,11 @@ export const OPERATIONS: Operation[] = [
   op({ name: "delete_suppression", method: "DELETE", path: "/v1/admin/suppressions/{id}", summary: "Allow sending to a suppressed recipient again", scope: "admin:rates", input: s.obj({ id }), tags: ["admin"] }),
   op({ name: "list_audit", method: "GET", path: "/v1/admin/audit", summary: "The audit log, newest first", scope: "admin:audit", input: s.obj({ "actor?": s.str({ maxLength: 200 }), "action?": s.str({ maxLength: 100 }), "cursor?": cursor, "limit?": limit }), tags: ["admin"], readOnly: true }),
 
+  // ---- Admin: capture instances (PLAN §2.1): outside production, mail is captured, not sent
+  op({ name: "inject_message", method: "POST", path: "/v1/admin/capture/inbound", summary: "Capture instances only: deliver a raw message as if Email Routing had received it", scope: "admin:routing", input: s.obj({ to: email, from: email, raw: s.str({ minLength: 1, maxLength: 10_000_000, description: "The whole MIME message (.eml)" }) }), tags: ["capture"] }),
+  op({ name: "list_captured", method: "GET", path: "/v1/admin/capture/outbox", summary: "Capture instances only: mail that would have been sent, newest first", scope: "admin:routing", input: s.obj({ "cursor?": cursor, "limit?": limit }), tags: ["capture"], readOnly: true }),
+  op({ name: "get_captured", method: "GET", path: "/v1/admin/capture/outbox/{id}", summary: "Capture instances only: the MIME source of one captured message", scope: "admin:routing", input: s.obj({ id }), tags: ["capture"], readOnly: true, restOnly: true }),
+
   // ---- Admin: costs
   op({ name: "get_costs", method: "GET", path: "/v1/admin/costs", summary: "Month-to-date and projected Cloudflare cost by product, modelled vs billed, and top drivers", scope: "admin:costs", input: s.obj({ "month?": s.str({ pattern: "^\\d{4}-\\d{2}$" }) }), tags: ["costs"], readOnly: true }),
   op({ name: "get_usage", method: "GET", path: "/v1/admin/usage", summary: "Metered units and modelled cost grouped by a dimension", scope: "admin:costs", input: s.obj({ "days?": s.int({ minimum: 1, maximum: 366 }), by: s.enum(["product", "domain", "address", "user", "credential", "rule", "feature"]) }), tags: ["costs"], readOnly: true }),

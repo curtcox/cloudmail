@@ -1,6 +1,7 @@
 import { OPERATIONS } from "@cloudmail/spec";
 import { ApiError } from "../errors.ts";
 import { adminHandlers } from "./admin.ts";
+import { captureHandlers } from "./capture.ts";
 import { eventHandlers } from "./events.ts";
 import { costHandlers } from "./costs.ts";
 import { exportHandlers } from "./export.ts";
@@ -21,6 +22,7 @@ export const HANDLERS: Handlers = {
   ...costHandlers,
   ...subethaHandlers,
   ...exportHandlers,
+  ...captureHandlers,
 };
 
 /** Operations without a handler yet answer 503 not_configured (a test lists them). */

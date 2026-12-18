@@ -140,6 +140,27 @@ sending drops to a small daily reserve. Mail keeps arriving. The budget follows 
 cost model, so also set a **Cloudflare billing notification** (*Manage Account → Notifications
 → Usage Based Billing*). It is the backstop if the model is wrong.
 
+## Staging: capture instances
+
+An environment with `"production": false` and `"email_provider": "capture"` sends nothing: it
+keeps outbound mail, and takes inbound mail injected by an admin. It needs no mail DNS, only
+its host. Through the API, the CLI or MCP:
+
+| Operation | What it does |
+|---|---|
+| `inject_message` (`POST /v1/admin/capture/inbound`) | delivers `{ to, from, raw }` as if Email Routing had received it |
+| `list_captured` (`GET /v1/admin/capture/outbox`) | what would have been sent |
+| `get_captured` (`GET /v1/admin/capture/outbox/{id}`) | one captured message's MIME source |
+
+```bash
+CLOUDMAIL_URL=https://mail-staging.example.com CLOUDMAIL_TOKEN=… \
+  pnpm run cloudmail inject_message --to you@example.com --from a@example.net --raw "$(cat msg.eml)"
+```
+
+These need `admin:routing`, and every instance that sends mail refuses them. Production never
+captures: the instance file refuses it, and a production Worker deployed with
+`EMAIL_PROVIDER=capture` fails its sends instead of keeping them.
+
 ## Backup, export and restore
 
 - **Export** (any user): *Settings → Export*, or `GET /v1/export` for JSON of everything except
