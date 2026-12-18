@@ -4,6 +4,7 @@ import { adminHandlers } from "./admin.ts";
 import { eventHandlers } from "./events.ts";
 import { costHandlers } from "./costs.ts";
 import { mailHandlers } from "./mail.ts";
+import { subethaHandlers } from "./subetha.ts";
 import { ruleHandlers } from "./rules.ts";
 import { rateHandlers } from "./rates.ts";
 import { sendHandlers } from "./send.ts";
@@ -17,6 +18,7 @@ export const HANDLERS: Handlers = {
   ...rateHandlers,
   ...ruleHandlers,
   ...costHandlers,
+  ...subethaHandlers,
 };
 
 /** Operations without a handler yet answer 503 not_configured (a test lists them). */

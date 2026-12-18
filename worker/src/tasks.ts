@@ -43,22 +43,11 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       return;
     }
     case "subetha": {
-      const settings = await getSettings(svc);
-      const base = (svc.env.SUBETHA_URL || settings.subetha.base_url || "https://subetha.us").replace(/\/$/, "");
       if (!svc.env.SUBETHA_TOKEN) return setIntent(svc, job.intentId, "refused", "SubEtha is not configured (set the SUBETHA_TOKEN secret)");
-      const topic = job.topic.replace(/^\/+/, "");
-      const headers: Record<string, string> = { authorization: `Bearer ${svc.env.SUBETHA_TOKEN}`, "content-type": "text/plain; charset=utf-8" };
-      if (job.title) headers["x-title"] = encodeURIComponent(job.title.slice(0, 200));
-      if (job.priority) headers["x-priority"] = String(job.priority);
-      if (job.click) headers["x-click"] = job.click;
-      let ok = false;
-      let status = 0;
-      try {
-        const r = await providerFetch(`${base}/${topic.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers, body: job.message.slice(0, 4000), signal: AbortSignal.timeout(10_000) });
-        ok = r.ok; status = r.status;
-      } catch (e) { console.warn("subetha publish failed", (e as Error).message); }
-      await setIntent(svc, job.intentId, ok ? "applied" : "failed", ok ? null : `SubEtha answered ${status || "error"}`);
-      if (!ok && (status === 0 || status >= 500) && svc.env.SYNC_QUEUES !== "1") throw new RetryableError("subetha publish failed");
+      const { publishEnvelope } = await import("./subetha.ts");
+      const r = await publishEnvelope(svc, { topic: job.topic.replace(/^\/+/, ""), message: job.message.slice(0, 4000), ...(job.title ? { title: job.title.slice(0, 200) } : {}), ...(job.priority ? { priority: job.priority } : {}), ...(job.click ? { click: job.click } : {}) });
+      await setIntent(svc, job.intentId, r.ok ? "applied" : "failed", r.ok ? null : `SubEtha answered ${r.status || "error"}`);
+      if (!r.ok && (r.status === 0 || r.status >= 500) && svc.env.SYNC_QUEUES !== "1") throw new RetryableError("subetha publish failed");
       return;
     }
     case "send_event": {

@@ -22,6 +22,8 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             ENVIRONMENT: "test",
             SYNC_QUEUES: "1",
+            SUBETHA_TOKEN: "test-subetha-token",
+            SUBETHA_WEBHOOK_SECRET: "test-subetha-secret",
             PUBLIC_URL: "https://mail.test",
             DBA_ISSUER: "https://dba.test",
             DBA_JWKS: JSON.stringify({ keys: [dbaPublic] }),

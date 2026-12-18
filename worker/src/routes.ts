@@ -13,6 +13,21 @@ import type { OpCtx } from "./ops/types.ts";
 import { instanceSecret } from "./secrets.ts";
 
 export function registerExtraRoutes(app: Hono<AppEnv>) {
+  // SubEtha webhook deliveries (PLAN §11): signed with the endpoint's secret, no user credential.
+  app.post("/v1/integrations/subetha/inbound", async (c) => {
+    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
+    svc.meter.add("workers.requests", 1);
+    svc.meter.attribute("feature", "subetha.inbound");
+    const body = await c.req.text();
+    if (body.length > 256 * 1024) throw new ApiError("too_large", "SubEtha deliveries are at most 256 KB");
+    const { handleSubethaInbound } = await import("./subetha.ts");
+    try {
+      return c.json(await handleSubethaInbound(svc, body, c.req.header("x-subetha-signature") ?? null));
+    } finally {
+      c.executionCtx.waitUntil(svc.meter.flush(c.env.DB));
+    }
+  });
+
   // Live updates for one mailbox: WebSocket (UI) or Server-Sent Events (agents).
   for (const path of ["/v1/live", "/v1/events"]) {
     app.get(path, async (c) => {

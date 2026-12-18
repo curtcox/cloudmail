@@ -9,8 +9,9 @@ import { factsOf, parseMessage, type ParsedMail } from "./mail/parse.ts";
 import { ensureLabel, storeMessage, type Stored } from "./mail/store.ts";
 import { resolveAddress, type Route } from "./pipeline/addresses.ts";
 import { runAutomations, runRouteFunction } from "./pipeline/automations.ts";
+import { mirrorsFor } from "./subetha.ts";
 import { matchFilters, senderIp } from "./pipeline/filters.ts";
-import { publishEvent } from "./events.ts";
+import { enqueueTask, publishEvent } from "./events.ts";
 import { getSettings } from "./settings.ts";
 import { domainOf, sha256Hex } from "./util.ts";
 
@@ -124,6 +125,7 @@ async function deliverToMailbox(svc: Svc, mailboxId: string, parsed: ParsedMail,
   const facts: MailFacts = factsOf(parsed, job.recipient, job.size, job.receivedAt, { labels: flags.labels, knownContact: !!known });
   const result = await runAutomations(svc, { id: stored.id, threadId: stored.threadId, mailboxId, facts, parsed, recipient: job.recipient, rawKey: job.rawKey, size: job.size, receivedAt: job.receivedAt });
   notify(svc, { type: "message.received", mailbox: mailboxId, id: stored.id, thread_id: stored.threadId, archived: result.archived });
+  for (const mirrorId of await mirrorsFor(svc, mailboxId, stored.id, stored.threadId)) await enqueueTask(svc, { kind: "mirror", mirrorId, messageId: stored.id });
   await publishEvent(svc, { kind: "event", event: { type: "message.received", mailbox: mailboxId, message_id: stored.id, thread_id: stored.threadId, from: parsed.from, subject: parsed.subject.slice(0, 200) } });
   return { mailboxId, stored };
 }
