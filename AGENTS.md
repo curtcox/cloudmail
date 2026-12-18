@@ -65,7 +65,7 @@ says otherwise. Do not add an undeclared deviation: ask the owner, and record it
 
 ### Deviations
 
-Declared in PLAN.md §2 at design time; awaiting the owner's approval.
+Declared in PLAN.md §2 at design time; approved by the owner on 2026-12-18.
 
 - **§4.1, §4.2 (prepaid, metered, priced).** A self-hosted instance has one paying party, the
   operator, who pays Cloudflare directly; there is no price table and no tally integration.

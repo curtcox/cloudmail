@@ -88,7 +88,7 @@ cloudmail joins the **256t ecosystem** and follows
 [PRINCIPLES.md](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/blob/main/PRINCIPLES.md):
 an MIT license, a written spec with conformance vectors, provider adapters, a local mode that
 needs no third-party accounts, self-serve export, and an `AGENTS.md` with a **Deviations** list.
-Expected deviations, to be approved by the owner and recorded at scaffold time:
+Deviations, approved by the owner on 2026-12-18 and recorded in `AGENTS.md`:
 
 - **§4.1 / §4.2 (prepaid, metered, priced).** A self-hosted instance has one paying party, the
   operator, so no price table or tally integration exists in phase 1. Meters and the cost model
