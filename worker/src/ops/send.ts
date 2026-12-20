@@ -1,4 +1,5 @@
 // Drafts, sending, the outbox, undo send and approvals (PLAN §5, §6).
+import { isCancellable, type OutboxStatus } from "@cloudmail/spec";
 import { requireHuman, requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
@@ -124,10 +125,10 @@ export const sendHandlers: Handlers = {
     return { id: r.outboxId, message_id: r.messageId, thread_id: r.threadId, status: r.status, send_after: r.sendAfter, approval_id: r.approvalId, ...(hold.reason ? { hold_reason: hold.reason } : {}) };
   },
 
-  async list_outbox(ctx, input: { status?: string; cursor?: string; limit?: number }) {
+  async list_outbox(ctx, input: { status?: OutboxStatus; cursor?: string; limit?: number }) {
     const limit = input.limit ?? 50;
     const cur = decodeCursor(input.cursor);
-    const rows = await ctx.db.all<{ id: string; message_id: string; mailbox_id: string; from_addr: string; recipients_json: string; status: string; origin: string; send_after: number; attempts: number; last_error: string | null; created_at: number; updated_at: number; subject: string }>(
+    const rows = await ctx.db.all<{ id: string; message_id: string; mailbox_id: string; from_addr: string; recipients_json: string; status: OutboxStatus; origin: string; send_after: number; attempts: number; last_error: string | null; created_at: number; updated_at: number; subject: string }>(
       `SELECT o.*, m.subject FROM outbox o LEFT JOIN messages m ON m.id = o.message_id WHERE o.user_id = ? ${input.status ? "AND o.status = ?" : ""} ${cur ? "AND (o.created_at < ? OR (o.created_at = ? AND o.id < ?))" : ""} ORDER BY o.created_at DESC, o.id DESC LIMIT ?`,
       ctx.principal.userId, ...(input.status ? [input.status] : []), ...(cur ? [cur[0], cur[0], cur[1]] : []), limit + 1);
     const page = rows.slice(0, limit);
@@ -136,9 +137,9 @@ export const sendHandlers: Handlers = {
   },
 
   async cancel_send(ctx, input: { id: string }) {
-    const ob = await ctx.db.first<{ id: string; user_id: string; status: string; send_after: number; message_id: string; mailbox_id: string }>("SELECT id, user_id, status, send_after, message_id, mailbox_id FROM outbox WHERE id = ?", input.id);
+    const ob = await ctx.db.first<{ id: string; user_id: string; status: OutboxStatus; send_after: number; message_id: string; mailbox_id: string }>("SELECT id, user_id, status, send_after, message_id, mailbox_id FROM outbox WHERE id = ?", input.id);
     if (!ob || ob.user_id !== ctx.principal.userId) throw new ApiError("not_found", "no such outbox entry");
-    if (!(ob.status === "held" || (ob.status === "queued" && ob.send_after > ctx.now))) throw new ApiError("conflict", ob.status === "sent" || ob.status === "sending" ? "too late: it has already left" : `it is ${ob.status}`);
+    if (!isCancellable(ob, ctx.now)) throw new ApiError("conflict", ob.status === "sent" || ob.status === "sending" ? "too late: it has already left" : `it is ${ob.status}`);
     const done = await ctx.db.run("UPDATE outbox SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('queued', 'held')", ctx.now, ob.id);
     if (!done.meta.changes) throw new ApiError("conflict", "too late: it has already left");
     const m = await ctx.db.first<{ to_json: string; cc_json: string; bcc_json: string; subject: string; from_addr: string; parsed_key: string; thread_id: string; in_reply_to_hdr: string | null }>("SELECT to_json, cc_json, bcc_json, subject, from_addr, parsed_key, thread_id, in_reply_to_hdr FROM messages WHERE id = ?", ob.message_id);

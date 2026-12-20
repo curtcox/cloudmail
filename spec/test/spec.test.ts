@@ -3,7 +3,7 @@ import rulesVectors from "../vectors/rules.json" with { type: "json" };
 import searchVectors from "../vectors/search.json" with { type: "json" };
 import { ACTION_DESCRIPTORS, ACTION_KINDS, actionDestination, ADMIN_ONLY, describeAction, evaluateRules, IRREVERSIBLE, matches, REVERSIBLE, RULE_SCHEMA, unpackAction, validateRule, type MailFacts, type Matcher } from "../src/rules.ts";
 import { parseAge, parseDate, parseQuery, parseSize, formatQuery } from "../src/search.ts";
-import { OPERATIONS, openApi, pathMatcher, scopesFor } from "../src/operations.ts";
+import { isCancellable, OPERATIONS, openApi, OUTBOX_STATUSES, pathMatcher, ROUTE_TYPES, scopesFor } from "../src/operations.ts";
 import scopeVectors from "../vectors/scopes.json" with { type: "json" };
 import redactionVectors from "../vectors/redaction.json" with { type: "json" };
 import { luhn, redactCardNumbers } from "../src/redact.ts";
@@ -90,6 +90,15 @@ describe("operations", () => {
   it("match paths", () => {
     expect(pathMatcher("/v1/messages/{id}/attachments/{index}")("/v1/messages/m_1/attachments/2")).toEqual({ id: "m_1", index: "2" });
     expect(pathMatcher("/v1/messages/{id}")("/v1/messages/a/b")).toBeNull();
+  });
+  it("exposes ROUTE_TYPES, OUTBOX_STATUSES and isCancellable", () => {
+    expect(ROUTE_TYPES).toEqual(["mailbox", "forward", "subetha", "webhook", "function"]);
+    expect(OUTBOX_STATUSES).toEqual(["queued", "held", "sending", "sent", "failed", "cancelled"]);
+    expect(isCancellable({ status: "held", send_after: 0 }, 1000)).toBe(true);
+    expect(isCancellable({ status: "queued", send_after: 2000 }, 1000)).toBe(true);
+    expect(isCancellable({ status: "queued", send_after: 1000 }, 1000)).toBe(false);
+    expect(isCancellable({ status: "sending", send_after: 2000 }, 1000)).toBe(false);
+    expect(isCancellable({ status: "sent", send_after: 2000 }, 1000)).toBe(false);
   });
 });
 

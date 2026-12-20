@@ -54,6 +54,14 @@ export interface Route { type: RouteType; target: string }
 export const ROUTE_SCHEMA = s.obj({ type: s.enum([...ROUTE_TYPES]), target: s.str({ maxLength: 500 }) });
 export const ROUTES_SCHEMA = s.arr(ROUTE_SCHEMA, { maxItems: 20 });
 
+export const OUTBOX_STATUSES = ["queued", "held", "sending", "sent", "failed", "cancelled"] as const;
+export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+
+/** True while an outbox entry has not yet been picked up for sending and can be undone back to drafts. */
+export function isCancellable(outbox: { status: string; send_after: number }, now = Date.now()): boolean {
+  return outbox.status === "held" || (outbox.status === "queued" && outbox.send_after > now);
+}
+
 const automationState = s.enum(["draft", "shadow", "live", "paused"]);
 const modify = {
   "add_labels?": labelNames,
@@ -105,7 +113,7 @@ export const OPERATIONS: Operation[] = [
   op({ name: "save_draft", method: "POST", path: "/v1/drafts", summary: "Create or update a draft (pass id to update)", scope: "mail:draft", also: [{ scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }], input: s.obj({ "id?": id, ...draftFields }), tags: ["send"], webmcp: true }),
   op({ name: "delete_draft", method: "DELETE", path: "/v1/drafts/{id}", summary: "Delete a draft", scope: "mail:draft", input: s.obj({ id }), tags: ["send"] }),
   op({ name: "send_message", method: "POST", path: "/v1/send", summary: "Send a draft or a new message. Agents may be held for owner approval; honors Idempotency-Key", scope: "mail:send", also: [{ scope: "mail:draft", when: { draft_id: "present" }, why: "loads the draft" }, { scope: "mail:read", when: { draft_id: "present" }, why: "the draft may reply to or forward a message" }, { scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }, { scope: "mail:read", when: { forward_of: "present" }, why: "reads the message being forwarded" }], input: s.obj({ "draft_id?": id, ...draftFields, "undo_seconds?": s.int({ minimum: 0, maximum: 30 }) }), tags: ["send"], destructive: true, dryRun: true, webmcp: true }),
-  op({ name: "list_outbox", method: "GET", path: "/v1/outbox", summary: "Messages queued, held for approval, sending or failed", scope: "mail:send", input: s.obj({ "status?": s.enum(["queued", "held", "sending", "sent", "failed", "cancelled"]), "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
+  op({ name: "list_outbox", method: "GET", path: "/v1/outbox", summary: "Messages queued, held for approval, sending or failed", scope: "mail:send", input: s.obj({ "status?": s.enum([...OUTBOX_STATUSES]), "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
   op({ name: "cancel_send", method: "POST", path: "/v1/outbox/{id}/cancel", summary: "Undo a send that has not left yet; it returns to drafts", scope: "mail:send", input: s.obj({ id }), tags: ["send"] }),
   op({ name: "list_approvals", method: "GET", path: "/v1/approvals", summary: "Actions held for your approval (agent sends, rule enablement)", scope: null, input: s.obj({ "status?": s.enum(["pending", "approved", "denied", "expired"]) }), tags: ["approvals"], readOnly: true }),
   op({ name: "decide_approval", method: "POST", path: "/v1/approvals/{id}", summary: "Approve or deny a held action (people only, never agents)", scope: "session", input: s.obj({ id, approve: s.bool(), "note?": s.str({ maxLength: 500 }) }), tags: ["approvals"] }),

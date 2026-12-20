@@ -1,3 +1,4 @@
+import { isCancellable } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call, fetchText } from "../api.ts";
 import { FileLink } from "../link.tsx";
@@ -244,7 +245,7 @@ export function Outbox() {
         <table class="grid"><thead><tr><th>To</th><th>Subject</th><th>Status</th><th>From</th><th>When</th><th /></tr></thead><tbody>
           {rows.map((o) => (
             <tr><td>{o.to.join(", ")}</td><td>{o.subject}</td><td><span class={`chip ${o.status === "failed" ? "bad" : ""}`}>{o.status}</span>{o.last_error && <div class="muted small">{o.last_error}</div>}</td><td>{o.origin}</td><td>{when(o.created_at)}</td>
-              <td>{(o.status === "held" || (o.status === "queued" && o.send_after > Date.now())) && <button class="btn small" onClick={async () => { const r = await call("cancel_send", { id: o.id }); toast("Cancelled; it's back in drafts"); listVersion.value++; if (r.draft_id) go({ view: "drafts" }); }}>Cancel</button>}</td></tr>
+              <td>{isCancellable(o) && <button class="btn small" onClick={async () => { const r = await call("cancel_send", { id: o.id }); toast("Cancelled; it's back in drafts"); listVersion.value++; if (r.draft_id) go({ view: "drafts" }); }}>Cancel</button>}</td></tr>
           ))}
         </tbody></table>
       )}

@@ -54,8 +54,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
   ACTION_DESCRIPTORS in spec/src/rules.ts owns reversibility, adminOnly, needsMessage, hidesFromInbox, validation, destination, description and JSON Schema per ActionKind; REVERSIBLE, IRREVERSIBLE, ADMIN_ONLY and RULE_SCHEMA derive from it; Action is mutually exclusive and unpackAction() provides cast-free exhaustive switches.
 - [x] Route types: one ROUTE_TYPES table in spec ^route-types who:claude needs:ts done:2026-12-20
   Exported ROUTE_TYPES, RouteType, Route, ROUTE_SCHEMA and ROUTES_SCHEMA from spec/src/operations.ts; create_address and update_address share ROUTES_SCHEMA, worker/src/pipeline/addresses.ts and ui/src/views/admin.tsx import Route from spec, and route switches in worker/src/ops/admin.ts and worker/src/inbound.ts are exhaustive.
-- [ ] Outbox statuses and the cancellable rule in spec ^outbox-statuses who:claude needs:ts
-  Statuses are listed in the list_outbox enum, the queueSend return type in worker/src/send.ts and worker/src/ops/rates.ts. Whether a send can still be cancelled is written twice: worker/src/ops/send.ts (cancel_send) and ui/src/views/mail.tsx. Export OUTBOX_STATUSES and an isCancellable(outbox, now) predicate from spec and use them in the worker and the UI.
+- [x] Outbox statuses and the cancellable rule in spec ^outbox-statuses who:claude needs:ts done:2026-12-20
+  Exported OUTBOX_STATUSES, OutboxStatus and isCancellable(outbox, now) from spec/src/operations.ts; list_outbox, worker/src/send.ts, worker/src/ops/send.ts, worker/src/ops/rates.ts and ui/src/views/mail.tsx all use them.
 - [ ] Task and event kinds declared once ^task-kinds who:claude needs:ts
   The same union is in worker/src/events.ts and worker/src/env.ts. Keep one definition and import it.
 - [ ] One isLocal check for the environment ^is-local who:claude needs:ts

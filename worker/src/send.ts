@@ -1,6 +1,6 @@
 // Outbound mail (PLAN §4): compose → checks → stored copy + outbox row → OUTBOUND queue → provider.
 // Used by people and agents (send_message), rule intents (reply, forward), SubEtha and mirrors.
-import { EMAIL_RE } from "@cloudmail/spec";
+import { EMAIL_RE, type OutboxStatus } from "@cloudmail/spec";
 import { audit } from "./audit.ts";
 import { assertSpendAllowed } from "./budget.ts";
 import { r2Get, r2Put, type Svc } from "./db.ts";
@@ -101,7 +101,7 @@ export async function checkSend(svc: Svc, c: Compose, opts: { userId: string; cr
 }
 
 /** Store the sent copy and queue it (or hold it for approval). */
-export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<{ outboxId: string; messageId: string; threadId: string; status: "queued" | "held"; sendAfter: number; approvalId: string | null }> {
+export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<{ outboxId: string; messageId: string; threadId: string; status: Extract<OutboxStatus, "queued" | "held">; sendAfter: number; approvalId: string | null }> {
   const msgId = newMessageId(c.from);
   const references = c.inReplyTo ? [...c.inReplyTo.references, ...(c.inReplyTo.messageIdHdr ? [c.inReplyTo.messageIdHdr] : [])].slice(-20) : [];
   const fromDisplay = c.fromName ? formatAddress({ name: c.fromName, address: c.from }) : c.from;
@@ -114,7 +114,7 @@ export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<
     messageId: msgId, inReplyTo: c.inReplyTo?.messageIdHdr ?? null, references, date: svc.now, text: c.text, html: c.html ?? null,
     attachments: (c.attachments ?? []).map((a) => ({ filename: a.filename, contentType: a.contentType, size: a.content.byteLength, contentId: null, inline: false, content: a.content })), auth: {},
   };
-  const status = opts.hold ? "held" : "queued";
+  const status: Extract<OutboxStatus, "queued" | "held"> = opts.hold ? "held" : "queued";
   const stored = await storeMessage(svc, { mailboxId: c.mailboxId, direction: "out", parsed, rawKey, recipient: c.from, size: raw.length, receivedAt: svc.now, status, unread: false, userId: opts.userId, credentialId: opts.credentialId, bcc: c.bcc, threadId: c.inReplyTo?.threadId || null });
   const sendAfter = svc.now + opts.undoSeconds * 1000;
   const recipients = [...c.to, ...c.cc, ...c.bcc].map(bareAddress);
@@ -140,7 +140,7 @@ export async function enqueueOutbound(svc: Svc, outboxId: string, delaySeconds: 
   await svc.env.OUTBOUND.send(job, { delaySeconds });
 }
 
-interface OutboxRow { id: string; message_id: string; mailbox_id: string; user_id: string; credential_id: string | null; from_addr: string; recipients_json: string; status: string; origin: string; send_after: number; attempts: number }
+interface OutboxRow { id: string; message_id: string; mailbox_id: string; user_id: string; credential_id: string | null; from_addr: string; recipients_json: string; status: OutboxStatus; origin: string; send_after: number; attempts: number }
 
 /** The OUTBOUND consumer: send one queued message. */
 export async function processOutbound(svc: Svc, job: OutboundJob, msg?: { retry(o?: { delaySeconds?: number }): void }): Promise<void> {

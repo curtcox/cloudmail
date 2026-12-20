@@ -1,5 +1,6 @@
 // Rate monitoring and throttling (PLAN §8): rates by hour and dimension, limits in effect, paused
 // senders, the audit log.
+import { OUTBOX_STATUSES, type OutboxStatus } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { DEFAULT_LIMITS, bucketName, limitFor, peekBucket, type Direction, type Level } from "../limits.ts";
@@ -55,7 +56,7 @@ export const rateHandlers: Handlers = {
         bounce_rate: sent ? ev("hard_bounce") / sent : 0, complaint_rate: sent ? ev("complaint") / sent : 0,
         thresholds: { bounce_rate: REPUTATION.bounceRate, complaint_rate: REPUTATION.complaintRate, min_sends: REPUTATION.minSends },
       },
-      outbox: Object.fromEntries(["queued", "sending", "held", "failed"].map((s) => [s, outbox.find((o) => o.status === s)?.n ?? 0])),
+      outbox: Object.fromEntries(OUTBOX_STATUSES.filter((s): s is Exclude<OutboxStatus, "sent" | "cancelled"> => s !== "sent" && s !== "cancelled").map((s) => [s, outbox.find((o) => o.status === s)?.n ?? 0])),
       ...(input.by ? { by: input.by, top } : {}),
     };
   },
