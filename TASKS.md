@@ -62,8 +62,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
   Moved isLocal alongside isTest and isProduction into worker/src/env.ts and replaced every direct env.ENVIRONMENT comparison in worker/src/ with them.
 - [x] One entry wrapper for request metering and flushing ^entry-wrapper who:claude needs:ts done:2026-12-20
   Added withSvc() and meterWorkerInvocation() in worker/src/db.ts; every entry point (app.ts, mcp.ts, routes.ts, auth/routes.ts, front.ts, index.ts) now runs through withSvc() so Svc creation, workers.requests metering and meter flushing happen in one place, and inbound.ts/tasks.ts no longer double-count.
-- [ ] Test that SQL CHECK lists match the spec enums ^sql-enum-check who:claude needs:ts,tests after:route-types,outbox-statuses
-  Migrations repeat roles, automation states, rule scope and kind, and other closed sets as CHECK (… IN (…)). A test reads the CHECK lists from a migrated database (or the migration files) and compares them with the spec tables, naming the column that drifted. Columns without a CHECK that hold a spec enum are listed in the test so adding one is deliberate.
+- [x] Test that SQL CHECK lists match the spec enums ^sql-enum-check who:claude needs:ts,tests after:route-types,outbox-statuses done:2026-12-20
+  Exported remaining closed-set tables (AUTOMATION_STATES, RULE_SCOPES, RULE_KINDS, FILTER_ACTIONS, FILTER_MATCHES, APPROVAL_STATUSES, LIMIT_LEVELS, LIMIT_DIRECTIONS, MIRROR_SOURCES, WEBHOOK_EVENTS) from spec/src/operations.ts and added worker/test/schema-enums.test.ts to compare every migrated sqlite_master CHECK (... IN (...)) list against spec and track unchecked spec-enum columns explicitly.
 
 ## Architecture: tools that would have flagged these
 

@@ -1,6 +1,6 @@
 // The rule engine (PLAN §7): evaluate live and shadow rules and functions for one message, check
 // every intent against policy, apply what is allowed, trace everything, and pause rules that misbehave.
-import { ACTION_DESCRIPTORS, actionDestination, actionKind, IRREVERSIBLE, matches, unpackAction, usesAi, type Action, type FunctionManifest, type MailFacts, type Rule } from "@cloudmail/spec";
+import { ACTION_DESCRIPTORS, actionDestination, actionKind, IRREVERSIBLE, matches, unpackAction, usesAi, type Action, type AutomationState, type FunctionManifest, type MailFacts, type Rule, type RuleKind, type RuleScope } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { assertSpendAllowed } from "../budget.ts";
 import { r2Get, type Svc } from "../db.ts";
@@ -14,8 +14,8 @@ import { bareAddress, newId, parseJson } from "../util.ts";
 import { runFunction } from "./sandbox.ts";
 
 export interface RuleRow {
-  id: string; scope: "mailbox" | "admin"; mailbox_id: string | null; kind: "rule" | "function"; name: string; description: string;
-  position: number; state: "draft" | "shadow" | "live" | "paused"; version: number; rule_json: string | null; code_hash: string | null;
+  id: string; scope: RuleScope; mailbox_id: string | null; kind: RuleKind; name: string; description: string;
+  position: number; state: AutomationState; version: number; rule_json: string | null; code_hash: string | null;
   manifest_json: string; confirmed_json: string; review_json: string | null; dry_run_json: string | null; paused_reason: string | null;
   created_by: string; created_at: number; updated_at: number; state_changed_at: number; matches: number; errors: number; last_matched_at: number | null;
 }
