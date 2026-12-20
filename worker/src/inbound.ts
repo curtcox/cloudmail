@@ -36,7 +36,6 @@ export async function handleEmail(svc: Svc, message: IncomingEmail): Promise<Ema
     await svc.db.run("INSERT INTO rejections (at, recipient, sender, reason, detail) VALUES (?, ?, ?, ?, ?)", svc.now, message.to.toLowerCase().slice(0, 320), message.from.toLowerCase().slice(0, 320), kind, detail.slice(0, 200));
     return { action: "rejected", reason };
   };
-  svc.meter.add("workers.requests", 1);
   svc.meter.add("email.inbound", 1);
   const addr = await resolveAddress(svc, message.to);
   if (!addr) return reject("550 5.1.1 No such recipient here", "no_recipient");

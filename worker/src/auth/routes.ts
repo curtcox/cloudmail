@@ -2,7 +2,7 @@
 import type { Hono } from "hono";
 import type { Role } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
-import { makeSvc, type Svc } from "../db.ts";
+import { withSvc, type Svc } from "../db.ts";
 import { isLocal, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { newId, parseJson, sha256Hex } from "../util.ts";
@@ -22,62 +22,65 @@ function page(title: string, body: string, status = 200) {
 export function registerAuthRoutes(app: Hono<{ Bindings: Env }>) {
   app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal(c.env) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org" }));
 
-  app.get("/auth/signin", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    await svc.db.run("DELETE FROM signin_states WHERE expires_at < ?", svc.now);
-    let begun;
-    try { begun = await oidcClient(c.env).begin({ scope: "openid" }); } catch (e) { return page("devicebasedauth.org is unavailable", `Try again in a moment. (${(e as Error).message})`, 503); }
-    await svc.db.run("INSERT INTO signin_states (state, nonce, verifier, invite, return_to, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-      begun.state.state, begun.state.nonce, begun.state.verifier, c.req.query("invite") ?? null, safeReturn(c.req.query("return")), svc.now + STATE_TTL_MS);
-    return c.redirect(begun.url, 302);
-  });
+  app.get("/auth/signin", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      await svc.db.run("DELETE FROM signin_states WHERE expires_at < ?", svc.now);
+      let begun;
+      try { begun = await oidcClient(c.env).begin({ scope: "openid" }); } catch (e) { return page("devicebasedauth.org is unavailable", `Try again in a moment. (${(e as Error).message})`, 503); }
+      await svc.db.run("INSERT INTO signin_states (state, nonce, verifier, invite, return_to, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+        begun.state.state, begun.state.nonce, begun.state.verifier, c.req.query("invite") ?? null, safeReturn(c.req.query("return")), svc.now + STATE_TTL_MS);
+      return c.redirect(begun.url, 302);
+    }),
+  );
 
-  app.get("/auth/callback", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    const state = c.req.query("state");
-    if (!state) return page("Sign-in failed", "The sign-in response was missing its state. Start again.", 400);
-    const saved = await svc.db.first<{ nonce: string; verifier: string; invite: string | null; return_to: string | null; expires_at: number }>("DELETE FROM signin_states WHERE state = ? RETURNING nonce, verifier, invite, return_to, expires_at", state);
-    if (!saved || saved.expires_at < svc.now) return page("Sign-in expired", "That sign-in took too long or was already used. Start again.", 400);
-    let claims;
-    try {
-      claims = await oidcClient(c.env).finish(new URL(c.req.url).searchParams, { state, nonce: saved.nonce, verifier: saved.verifier });
-    } catch (e) {
-      return page("Sign-in failed", `devicebasedauth.org did not confirm the sign-in: ${(e as Error).message}`, 401);
-    }
-    const dbaAccount = typeof claims.acct === "string" ? claims.acct : claims.sub;
-    try {
-      const user = await userForSignin(svc, dbaAccount, saved.invite);
-      const s = await createSession(svc, user.id, "Browser (devicebasedauth.org)");
-      await audit(svc, { userId: user.id, credentialId: null } as never, "session.signin", user.id, { via: "devicebasedauth.org" });
-      await svc.meter.flush(c.env.DB);
-      return new Response(null, { status: 302, headers: { location: safeReturn(saved.return_to), "set-cookie": sessionCookie(svc, s.token, SESSION_TTL_MS / 1000) } });
-    } catch (e) {
-      if (e instanceof ApiError) return page("Not a member yet", e.message, e.status);
-      throw e;
-    }
-  });
+  app.get("/auth/callback", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      const state = c.req.query("state");
+      if (!state) return page("Sign-in failed", "The sign-in response was missing its state. Start again.", 400);
+      const saved = await svc.db.first<{ nonce: string; verifier: string; invite: string | null; return_to: string | null; expires_at: number }>("DELETE FROM signin_states WHERE state = ? RETURNING nonce, verifier, invite, return_to, expires_at", state);
+      if (!saved || saved.expires_at < svc.now) return page("Sign-in expired", "That sign-in took too long or was already used. Start again.", 400);
+      let claims;
+      try {
+        claims = await oidcClient(c.env).finish(new URL(c.req.url).searchParams, { state, nonce: saved.nonce, verifier: saved.verifier });
+      } catch (e) {
+        return page("Sign-in failed", `devicebasedauth.org did not confirm the sign-in: ${(e as Error).message}`, 401);
+      }
+      const dbaAccount = typeof claims.acct === "string" ? claims.acct : claims.sub;
+      try {
+        const user = await userForSignin(svc, dbaAccount, saved.invite);
+        const s = await createSession(svc, user.id, "Browser (devicebasedauth.org)");
+        await audit(svc, { userId: user.id, credentialId: null } as never, "session.signin", user.id, { via: "devicebasedauth.org" });
+        return new Response(null, { status: 302, headers: { location: safeReturn(saved.return_to), "set-cookie": sessionCookie(svc, s.token, SESSION_TTL_MS / 1000) } });
+      } catch (e) {
+        if (e instanceof ApiError) return page("Not a member yet", e.message, e.status);
+        throw e;
+      }
+    }, { awaitFlush: true }),
+  );
 
   // An invite link: sign in with devicebasedauth.org and claim it.
   app.get("/auth/invite/:code", (c) => c.redirect(`/auth/signin?invite=${encodeURIComponent(c.req.param("code"))}`, 302));
 
-  app.post("/auth/signout", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    const p = await authenticateOptional(svc, c.req.raw).catch(() => null);
-    if (p?.sessionId) await svc.db.run("UPDATE sessions SET revoked_at = ? WHERE id = ?", svc.now, p.sessionId);
-    return c.json({ ok: true }, 200, { "set-cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` });
-  });
+  app.post("/auth/signout", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      const p = await authenticateOptional(svc, c.req.raw).catch(() => null);
+      if (p?.sessionId) await svc.db.run("UPDATE sessions SET revoked_at = ? WHERE id = ?", svc.now, p.sessionId);
+      return c.json({ ok: true }, 200, { "set-cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` });
+    }),
+  );
 
   // Local mode only: sign in by name, no devicebasedauth.org needed.
-  app.post("/auth/local", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc.env)) throw new ApiError("not_found", "local sign-in is only available in local mode");
-    const body = await c.req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
-    const name = (body.name ?? "").trim().slice(0, 64);
-    if (!name) throw new ApiError("bad_request", "name is required");
-    const user = await ensureLocalUser(svc, name);
-    const s = await createSession(svc, user.id, "Browser (local)");
-    return c.json({ ok: true, user_id: user.id, role: user.role }, 200, { "set-cookie": sessionCookie(svc, s.token, SESSION_TTL_MS / 1000) });
-  });
+  app.post("/auth/local", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      if (!isLocal(svc.env)) throw new ApiError("not_found", "local sign-in is only available in local mode");
+      const body = await c.req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
+      const name = (body.name ?? "").trim().slice(0, 64);
+      if (!name) throw new ApiError("bad_request", "name is required");
+      const user = await ensureLocalUser(svc, name);
+      const s = await createSession(svc, user.id, "Browser (local)");
+      return c.json({ ok: true, user_id: user.id, role: user.role }, 200, { "set-cookie": sessionCookie(svc, s.token, SESSION_TTL_MS / 1000) });
+    }),
+  );
 }
 
 /** The user a devicebasedauth.org account signs in as: existing, first (owner), or by invite. */

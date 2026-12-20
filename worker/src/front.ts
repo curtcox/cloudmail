@@ -6,7 +6,7 @@ import { OPERATION_BY_NAME, type FrontBinding, type FrontResult, type Health, ty
 import { mailboxesFor } from "./access.ts";
 import { createApp, runOperation } from "./app.ts";
 import { isFronted, principalFromAssertion } from "./auth/fronted.ts";
-import { makeSvc, type Svc } from "./db.ts";
+import { withSvc, type Svc } from "./db.ts";
 import { hubStub } from "./durable/hub.ts";
 import type { Env } from "./env.ts";
 import { health } from "./health.ts";
@@ -21,14 +21,10 @@ const errorResponse = (e: unknown) => { const { status, error } = errorBody(e); 
 
 export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
   async #with<T>(fn: (svc: Svc) => Promise<T>): Promise<T> {
-    const svc = makeSvc(this.env, (p) => this.ctx.waitUntil(p));
-    svc.meter.add("workers.requests", 1);
-    try {
+    return await withSvc(this.env, this.ctx, async (svc) => {
       if (!isFronted(this.env)) throw new ApiError("not_configured", "this instance is not in fronted mode (AUTH_MODE=fronted)");
       return await fn(svc);
-    } finally {
-      this.ctx.waitUntil(svc.meter.flush(this.env.DB));
-    }
+    });
   }
 
   #operation(name: string) {

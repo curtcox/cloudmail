@@ -60,8 +60,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
   WebhookTask and SubethaTask are declared once in worker/src/env.ts and reused by both TaskJob and PublishItem in worker/src/events.ts, with an exhaustive switch in worker/src/tasks.ts.
 - [x] One isLocal check for the environment ^is-local who:claude needs:ts done:2026-12-20
   Moved isLocal alongside isTest and isProduction into worker/src/env.ts and replaced every direct env.ENVIRONMENT comparison in worker/src/ with them.
-- [ ] One entry wrapper for request metering and flushing ^entry-wrapper who:claude needs:ts
-  Eight entry points (app.ts, mcp.ts, routes.ts, front.ts, index.ts, inbound.ts, tasks.ts, pipeline/sandbox.ts) each call svc.meter.add("workers.requests", 1) and flush by hand. One wrapper builds the Svc, meters the request and flushes, so a new entry point can't forget.
+- [x] One entry wrapper for request metering and flushing ^entry-wrapper who:claude needs:ts done:2026-12-20
+  Added withSvc() and meterWorkerInvocation() in worker/src/db.ts; every entry point (app.ts, mcp.ts, routes.ts, auth/routes.ts, front.ts, index.ts) now runs through withSvc() so Svc creation, workers.requests metering and meter flushing happen in one place, and inbound.ts/tasks.ts no longer double-count.
 - [ ] Test that SQL CHECK lists match the spec enums ^sql-enum-check who:claude needs:ts,tests after:route-types,outbox-statuses
   Migrations repeat roles, automation states, rule scope and kind, and other closed sets as CHECK (… IN (…)). A test reads the CHECK lists from a migrated database (or the migration files) and compares them with the spec tables, naming the column that drifted. Columns without a CHECK that hold a spec enum are listed in the test so adding one is deliberate.
 

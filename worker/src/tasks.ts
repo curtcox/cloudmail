@@ -23,7 +23,6 @@ export async function signWebhook(secret: string, body: string, now = Date.now()
 }
 
 export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
-  svc.meter.add("workers.requests", 1);
   switch (job.kind) {
     case "webhook": {
       let url: URL;

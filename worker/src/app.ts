@@ -5,7 +5,7 @@ import { OPERATIONS, RULE_SCHEMA, SPEC_VERSION, openApi, scopesFor, validate, ty
 import { guardScopes, type Principal } from "./auth/principal.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { authenticate } from "./auth/session.ts";
-import { makeSvc, type Svc } from "./db.ts";
+import { withSvc, type Svc } from "./db.ts";
 import { isLocal, type Env } from "./env.ts";
 import { ApiError, toApiError } from "./errors.ts";
 import { health } from "./health.ts";
@@ -89,36 +89,34 @@ export function createApp() {
 
   for (const op of OPERATIONS) {
     const path = op.path.replace(/\{(\w+)\}/g, ":$1");
-    app.on(op.method, path, async (c) => {
-      const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-      svc.meter.add("workers.requests", 1);
-      try {
-        const principal = await authenticate(svc, c.req.raw);
-        const raw: Record<string, unknown> = { ...c.req.param() };
-        const query = c.req.queries();
-        const isBodyless = op.method === "GET" || op.method === "DELETE";
-        for (const [k, vs] of Object.entries(query)) {
-          if (k === "dry_run" || isBodyless) raw[k] = op.input.properties?.[k]?.type === "array" ? vs.flatMap((x) => x.split(",")) : vs[vs.length - 1];
-        }
-        if (!isBodyless) {
-          const text = await c.req.text();
-          if (text) {
-            let body: unknown;
-            try { body = JSON.parse(text); } catch { throw new ApiError("bad_request", "the request body must be JSON"); }
-            if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError("bad_request", "the request body must be a JSON object");
-            Object.assign(raw, body, c.req.param());
+    app.on(op.method, path, (c) =>
+      withSvc(c.env, c.executionCtx, async (svc) => {
+        try {
+          const principal = await authenticate(svc, c.req.raw);
+          const raw: Record<string, unknown> = { ...c.req.param() };
+          const query = c.req.queries();
+          const isBodyless = op.method === "GET" || op.method === "DELETE";
+          for (const [k, vs] of Object.entries(query)) {
+            if (k === "dry_run" || isBodyless) raw[k] = op.input.properties?.[k]?.type === "array" ? vs.flatMap((x) => x.split(",")) : vs[vs.length - 1];
           }
+          if (!isBodyless) {
+            const text = await c.req.text();
+            if (text) {
+              let body: unknown;
+              try { body = JSON.parse(text); } catch { throw new ApiError("bad_request", "the request body must be JSON"); }
+              if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError("bad_request", "the request body must be a JSON object");
+              Object.assign(raw, body, c.req.param());
+            }
+          }
+          const result = await runOperation(svc, principal, op, raw, { req: c.req.raw, via: "rest", coerce: isBodyless || "dry_run" in raw, idempotencyKey: c.req.header("idempotency-key") ?? null });
+          if (result instanceof Response) return result;
+          const status = (result as { status?: string } | null)?.status === "held" ? 202 : 200;
+          return c.json(result as object, status, { "cache-control": "no-store" });
+        } catch (e) {
+          return errorResponse(e);
         }
-        const result = await runOperation(svc, principal, op, raw, { req: c.req.raw, via: "rest", coerce: isBodyless || "dry_run" in raw, idempotencyKey: c.req.header("idempotency-key") ?? null });
-        if (result instanceof Response) return result;
-        const status = (result as { status?: string } | null)?.status === "held" ? 202 : 200;
-        return c.json(result as object, status, { "cache-control": "no-store" });
-      } catch (e) {
-        return errorResponse(e);
-      } finally {
-        c.executionCtx.waitUntil(svc.meter.flush(c.env.DB));
-      }
-    });
+      }),
+    );
   }
 
   app.all("/v1/*", () => errorResponse(new ApiError("not_found", "no such endpoint; see /v1/openapi.json")));

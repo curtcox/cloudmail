@@ -93,6 +93,41 @@ export function makeSvc(env: Env, waitUntil: (p: Promise<unknown>) => void): Svc
   return { env, db: new Db(env.DB, meter), meter, now: Date.now(), waitUntil };
 }
 
+export interface WithSvcOpts {
+  /** Await the meter flush before returning (e.g. queue consumers) instead of scheduling it in waitUntil. */
+  awaitFlush?: boolean;
+  /** Attribute every meter entry on this unit of work to a feature dimension. */
+  feature?: string;
+}
+
+/**
+ * Entry-point wrapper: builds a Svc, meters one Workers invocation, runs `fn`, and flushes
+ * the meter in `finally`, so no entry point can forget to meter or flush.
+ */
+export async function withSvc<T>(
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+  fn: (svc: Svc) => Promise<T>,
+  opts: WithSvcOpts = {},
+): Promise<T> {
+  const waitUntil = (p: Promise<unknown>) => ctx.waitUntil(p);
+  const svc = makeSvc(env, waitUntil);
+  meterWorkerInvocation(svc);
+  if (opts.feature) svc.meter.attribute("feature", opts.feature);
+  try {
+    return await fn(svc);
+  } finally {
+    const flush = svc.meter.flush(env.DB);
+    if (opts.awaitFlush) await flush;
+    else waitUntil(flush);
+  }
+}
+
+/** Record one Worker invocation (called by withSvc, and for nested Worker Loader isolates). */
+export function meterWorkerInvocation(svc: Svc) {
+  svc.meter.add("workers.requests", 1);
+}
+
 /** R2 put with metering. */
 export async function r2Put(svc: Svc, key: string, body: string | ArrayBuffer | Uint8Array, opts?: R2PutOptions) {
   svc.meter.add("r2.class_a", 1);

@@ -4,7 +4,7 @@ import { OPERATIONS } from "@cloudmail/spec";
 import type { AppEnv } from "./app.ts";
 import { authenticate } from "./auth/session.ts";
 import { mailboxesFor } from "./access.ts";
-import { makeSvc, type Svc } from "./db.ts";
+import { withSvc, type Svc } from "./db.ts";
 import { isLocal } from "./env.ts";
 import { hubStub } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
@@ -54,67 +54,61 @@ export async function imageProxy(svc: Svc, u: string, s: string): Promise<Respon
 
 export function registerExtraRoutes(app: Hono<AppEnv>) {
   // SubEtha webhook deliveries (PLAN §11): signed with the endpoint's secret, no user credential.
-  app.post("/v1/integrations/subetha/inbound", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    svc.meter.add("workers.requests", 1);
-    svc.meter.attribute("feature", "subetha.inbound");
-    const body = await c.req.text();
-    if (body.length > 256 * 1024) throw new ApiError("too_large", "SubEtha deliveries are at most 256 KB");
-    const { handleSubethaInbound } = await import("./subetha.ts");
-    try {
+  app.post("/v1/integrations/subetha/inbound", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      const body = await c.req.text();
+      if (body.length > 256 * 1024) throw new ApiError("too_large", "SubEtha deliveries are at most 256 KB");
+      const { handleSubethaInbound } = await import("./subetha.ts");
       return c.json(await handleSubethaInbound(svc, body, c.req.header("x-subetha-signature") ?? null));
-    } finally {
-      c.executionCtx.waitUntil(svc.meter.flush(c.env.DB));
-    }
-  });
+    }, { feature: "subetha.inbound" }),
+  );
 
   // Live updates for one mailbox: WebSocket (UI) or Server-Sent Events (agents).
   for (const path of ["/v1/live", "/v1/events"]) {
-    app.get(path, async (c) => {
-      const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-      const principal = await authenticate(svc, c.req.raw);
-      const ctx = { ...svc, principal } as OpCtx;
-      const mbs = await mailboxesFor(ctx, "mail:read");
-      const id = c.req.query("mailbox") ?? mbs[0]?.id;
-      if (!id || !mbs.some((m) => m.id === id)) throw new ApiError("not_found", "no such mailbox");
-      if (path === "/v1/live") return hubStub(c.env, id).fetch("https://hub/ws", { headers: c.req.raw.headers });
-      // A Durable Object's response has immutable headers; copy it so the app can add its own.
-      const sse = await hubStub(c.env, id).fetch("https://hub/sse", { headers: c.req.raw.headers });
-      return new Response(sse.body, sse);
-    });
+    app.get(path, (c) =>
+      withSvc(c.env, c.executionCtx, async (svc) => {
+        const principal = await authenticate(svc, c.req.raw);
+        const ctx = { ...svc, principal } as OpCtx;
+        const mbs = await mailboxesFor(ctx, "mail:read");
+        const id = c.req.query("mailbox") ?? mbs[0]?.id;
+        if (!id || !mbs.some((m) => m.id === id)) throw new ApiError("not_found", "no such mailbox");
+        if (path === "/v1/live") return hubStub(c.env, id).fetch("https://hub/ws", { headers: c.req.raw.headers });
+        // A Durable Object's response has immutable headers; copy it so the app can add its own.
+        const sse = await hubStub(c.env, id).fetch("https://hub/sse", { headers: c.req.raw.headers });
+        return new Response(sse.body, sse);
+      }),
+    );
   }
 
   // Signed remote-image proxy: no cookies needed (sandboxed frames send none), only signed URLs.
-  app.get("/v1/image-proxy", async (c) => imageProxy(makeSvc(c.env, (p) => c.executionCtx.waitUntil(p)), c.req.query("u") ?? "", c.req.query("s") ?? ""));
+  app.get("/v1/image-proxy", (c) => withSvc(c.env, c.executionCtx, (svc) => imageProxy(svc, c.req.query("u") ?? "", c.req.query("s") ?? "")));
 
   // Local mode: inject a message as if Email Routing delivered it.
-  app.post("/dev/inbound", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
-    const to = c.req.query("to");
-    const from = c.req.query("from");
-    if (!to || !from) throw new ApiError("bad_request", "?to=…&from=… are required; the body is the raw message (.eml)");
-    const raw = await c.req.arrayBuffer();
-    let rejected: string | null = null;
-    const outcome = await handleEmail(svc, {
-      from, to, raw, rawSize: raw.byteLength, headers: new Headers(),
-      setReject: (r) => { rejected = r; }, forward: async (rcpt) => { console.log(`[dev] would forward to ${rcpt}`); },
-    });
-    c.executionCtx.waitUntil(svc.meter.flush(c.env.DB));
-    return c.json({ ...outcome, rejected }, rejected ? 422 : 200);
-  });
+  app.post("/dev/inbound", (c) =>
+    withSvc(c.env, c.executionCtx, async (svc) => {
+      if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
+      const to = c.req.query("to");
+      const from = c.req.query("from");
+      if (!to || !from) throw new ApiError("bad_request", "?to=…&from=… are required; the body is the raw message (.eml)");
+      const raw = await c.req.arrayBuffer();
+      let rejected: string | null = null;
+      const outcome = await handleEmail(svc, {
+        from, to, raw, rawSize: raw.byteLength, headers: new Headers(),
+        setReject: (r) => { rejected = r; }, forward: async (rcpt) => { console.log(`[dev] would forward to ${rcpt}`); },
+      });
+      return c.json({ ...outcome, rejected }, rejected ? 422 : 200);
+    }),
+  );
 
   // Local mode: what would have been sent.
   app.get("/dev/outbox", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
+    if (!isLocal(c.env)) throw new ApiError("not_found", "only in local mode");
     const list = await c.env.MAIL.list({ prefix: "capture/", limit: 100, include: ["customMetadata"] });
     const items = await Promise.all(list.objects.map(async (o) => ({ key: o.key, uploaded: o.uploaded, meta: o.customMetadata ?? {} })));
     return c.json({ captured: items.sort((a, b) => +b.uploaded - +a.uploaded) });
   });
   app.get("/dev/outbox/:key{.+}", async (c) => {
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
+    if (!isLocal(c.env)) throw new ApiError("not_found", "only in local mode");
     const obj = await c.env.MAIL.get(`capture/${c.req.param("key")}`);
     return obj ? new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8" } }) : c.text("not found", 404);
   });

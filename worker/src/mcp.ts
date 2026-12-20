@@ -7,7 +7,7 @@ import type { AppEnv } from "./app.ts";
 import { runOperation } from "./app.ts";
 import type { Principal } from "./auth/principal.ts";
 import { authenticate } from "./auth/session.ts";
-import { makeSvc } from "./db.ts";
+import { withSvc } from "./db.ts";
 import { toApiError } from "./errors.ts";
 
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -51,49 +51,47 @@ export function registerMcp(app: Hono<AppEnv>) {
   app.get("/mcp", (c) => c.body(null, 405, { allow: "POST" }));
   app.delete("/mcp", (c) => c.body(null, 405, { allow: "POST" }));
 
-  app.post("/mcp", async (c) => {
+  app.post("/mcp", (c) => {
     const origin = c.req.header("origin");
     if (origin && origin !== new URL(c.env.PUBLIC_URL).origin) return c.json(rpcError(null, -32600, "cross-origin MCP requests are not accepted"), 403);
-    const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    svc.meter.add("workers.requests", 1);
-    let principal: Principal;
-    try {
-      principal = await authenticate(svc, c.req.raw);
-    } catch (e) {
-      const err = toApiError(e);
-      return c.json(rpcError(null, -32001, err.message), err.status as 401 | 403, err.status === 401 ? { "www-authenticate": `Bearer resource_metadata="${c.env.PUBLIC_URL.replace(/\/$/, "")}/.well-known/oauth-protected-resource"` } : {});
-    }
-    let body: unknown;
-    try { body = await c.req.json(); } catch { return c.json(rpcError(null, -32700, "parse error"), 400); }
-    const handle = async (req: RpcRequest): Promise<Json | null> => {
-      if (!req || req.jsonrpc !== "2.0" || typeof req.method !== "string") return rpcError(req?.id, -32600, "invalid request");
-      const isNotification = req.id === undefined;
-      switch (req.method) {
-        case "initialize": {
-          const wanted = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : MCP_PROTOCOL_VERSIONS[0]!;
-          return rpcResult(req.id, { protocolVersion: MCP_PROTOCOL_VERSIONS.includes(wanted) ? wanted : MCP_PROTOCOL_VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "cloudmail", title: "cloudmail", version: SPEC_VERSION }, instructions: INSTRUCTIONS });
-        }
-        case "ping": return rpcResult(req.id, {});
-        case "tools/list": return rpcResult(req.id, { tools: mcpTools(principal) });
-        case "tools/call": {
-          const name = String(req.params?.name ?? "");
-          const op = OPERATION_BY_NAME.get(name);
-          if (!op || op.restOnly) return rpcError(req.id, -32602, `unknown tool ${name}`);
-          try {
-            const args = { ...((req.params?.arguments as Json | undefined) ?? {}) };
-            const result = await runOperation(svc, principal, op, args, { req: c.req.raw, via: "mcp", coerce: false, idempotencyKey: typeof (req.params?._meta as Json | undefined)?.idempotencyKey === "string" ? (req.params!._meta as Json).idempotencyKey as string : null });
-            return rpcResult(req.id, { content: [{ type: "text", text: JSON.stringify(result, null, 1) }], structuredContent: result, isError: false });
-          } catch (e) {
-            const err = toApiError(e);
-            return rpcResult(req.id, { content: [{ type: "text", text: JSON.stringify(err.toJSON()) }], structuredContent: err.toJSON(), isError: true });
-          }
-        }
-        default:
-          if (isNotification) return null;
-          return rpcError(req.id, -32601, `method ${req.method} not found`);
+    return withSvc(c.env, c.executionCtx, async (svc) => {
+      let principal: Principal;
+      try {
+        principal = await authenticate(svc, c.req.raw);
+      } catch (e) {
+        const err = toApiError(e);
+        return c.json(rpcError(null, -32001, err.message), err.status as 401 | 403, err.status === 401 ? { "www-authenticate": `Bearer resource_metadata="${c.env.PUBLIC_URL.replace(/\/$/, "")}/.well-known/oauth-protected-resource"` } : {});
       }
-    };
-    try {
+      let body: unknown;
+      try { body = await c.req.json(); } catch { return c.json(rpcError(null, -32700, "parse error"), 400); }
+      const handle = async (req: RpcRequest): Promise<Json | null> => {
+        if (!req || req.jsonrpc !== "2.0" || typeof req.method !== "string") return rpcError(req?.id, -32600, "invalid request");
+        const isNotification = req.id === undefined;
+        switch (req.method) {
+          case "initialize": {
+            const wanted = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : MCP_PROTOCOL_VERSIONS[0]!;
+            return rpcResult(req.id, { protocolVersion: MCP_PROTOCOL_VERSIONS.includes(wanted) ? wanted : MCP_PROTOCOL_VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "cloudmail", title: "cloudmail", version: SPEC_VERSION }, instructions: INSTRUCTIONS });
+          }
+          case "ping": return rpcResult(req.id, {});
+          case "tools/list": return rpcResult(req.id, { tools: mcpTools(principal) });
+          case "tools/call": {
+            const name = String(req.params?.name ?? "");
+            const op = OPERATION_BY_NAME.get(name);
+            if (!op || op.restOnly) return rpcError(req.id, -32602, `unknown tool ${name}`);
+            try {
+              const args = { ...((req.params?.arguments as Json | undefined) ?? {}) };
+              const result = await runOperation(svc, principal, op, args, { req: c.req.raw, via: "mcp", coerce: false, idempotencyKey: typeof (req.params?._meta as Json | undefined)?.idempotencyKey === "string" ? (req.params!._meta as Json).idempotencyKey as string : null });
+              return rpcResult(req.id, { content: [{ type: "text", text: JSON.stringify(result, null, 1) }], structuredContent: result, isError: false });
+            } catch (e) {
+              const err = toApiError(e);
+              return rpcResult(req.id, { content: [{ type: "text", text: JSON.stringify(err.toJSON()) }], structuredContent: err.toJSON(), isError: true });
+            }
+          }
+          default:
+            if (isNotification) return null;
+            return rpcError(req.id, -32601, `method ${req.method} not found`);
+        }
+      };
       if (Array.isArray(body)) {
         const out: Json[] = [];
         for (const r of body) { const x = await handle(r as RpcRequest); if (x && (r as RpcRequest).id !== undefined) out.push(x); }
@@ -103,8 +101,6 @@ export function registerMcp(app: Hono<AppEnv>) {
       const out = await handle(req);
       if (req.id === undefined) return c.body(null, 202);
       return c.json(out);
-    } finally {
-      c.executionCtx.waitUntil(svc.meter.flush(c.env.DB));
-    }
+    });
   });
 }

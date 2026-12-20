@@ -1,7 +1,7 @@
 // The function runner (PLAN §7.2): each function runs in a fresh Worker Loader isolate with no
 // network (globalOutbound: null), no bindings and CPU/wall-clock limits. It gets data, returns data.
 import { FUNCTION_LIMITS, normalizeFunctionResult, type FunctionContext, type FunctionMessage, type FunctionResult } from "@cloudmail/spec";
-import type { Svc } from "../db.ts";
+import { meterWorkerInvocation, type Svc } from "../db.ts";
 
 const HARNESS = `
 import * as user from "./user.js";
@@ -28,7 +28,7 @@ export type RunResult = (FunctionResult & { ok: true; ms: number }) | { ok: fals
 export async function runFunction(svc: Svc, codeHash: string, code: string, msg: FunctionMessage, ctx: FunctionContext): Promise<RunResult> {
   const started = Date.now();
   if (!svc.env.LOADER) return { ok: false, error: "functions need the Worker Loader binding (LOADER), which is not configured", logs: [], ms: 0 };
-  svc.meter.add("workers.requests", 1);
+  meterWorkerInvocation(svc);
   svc.meter.add("functions.runs", 1);
   try {
     const worker = svc.env.LOADER.get(`fn:${codeHash}`, () => ({
