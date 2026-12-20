@@ -3,11 +3,11 @@ import type { Hono } from "hono";
 import type { Role } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { makeSvc, type Svc } from "../db.ts";
-import type { Env } from "../env.ts";
+import { isLocal, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { newId, parseJson, sha256Hex } from "../util.ts";
 import { oidcClient } from "./dba.ts";
-import { createSession, ensureLocalUser, isLocal, onFirstUser, SESSION_TTL_MS, sessionCookie, SESSION_COOKIE, authenticateOptional } from "./session.ts";
+import { createSession, ensureLocalUser, onFirstUser, SESSION_TTL_MS, sessionCookie, SESSION_COOKIE, authenticateOptional } from "./session.ts";
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -20,7 +20,7 @@ function page(title: string, body: string, status = 200) {
 }
 
 export function registerAuthRoutes(app: Hono<{ Bindings: Env }>) {
-  app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal({ env: c.env } as Svc) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org" }));
+  app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal(c.env) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org" }));
 
   app.get("/auth/signin", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
@@ -70,7 +70,7 @@ export function registerAuthRoutes(app: Hono<{ Bindings: Env }>) {
   // Local mode only: sign in by name, no devicebasedauth.org needed.
   app.post("/auth/local", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc)) throw new ApiError("not_found", "local sign-in is only available in local mode");
+    if (!isLocal(svc.env)) throw new ApiError("not_found", "local sign-in is only available in local mode");
     const body = await c.req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
     const name = (body.name ?? "").trim().slice(0, 64);
     if (!name) throw new ApiError("bad_request", "name is required");
@@ -90,7 +90,7 @@ export async function userForSignin(svc: Svc, dbaAccount: string, invite: string
     // (production or staging) only the one the operator named: otherwise anyone who found a fresh
     // deployment could claim it.
     const named = svc.env.OWNER_DBA_ACCOUNT?.trim();
-    if (named ? named !== dbaAccount : !isLocal(svc)) {
+    if (named ? named !== dbaAccount : !isLocal(svc.env)) {
       throw new ApiError("forbidden", named
         ? "This instance is waiting for its owner to sign in."
         : `This instance has no owner yet. To claim it, set the OWNER_DBA_ACCOUNT variable to ${dbaAccount} (your devicebasedauth.org account), redeploy, and sign in again.`,

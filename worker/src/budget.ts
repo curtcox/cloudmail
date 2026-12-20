@@ -4,6 +4,7 @@
 import { audit } from "./audit.ts";
 import { modelMonth } from "./costs.ts";
 import type { Svc } from "./db.ts";
+import { isTest } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { publishEvent } from "./events.ts";
 import { getSettings, putSettings } from "./settings.ts";
@@ -19,7 +20,7 @@ export async function budgetStatus(svc: Svc, fresh = false): Promise<BudgetStatu
   const b = (await getSettings(svc)).budget;
   if (!b.monthly_usd) return { state: "off", monthly_usd: 0, used_usd: 0, fraction: 0, warn_at: b.warn_at, reserve_sends_per_day: b.reserve_sends_per_day };
   const month = monthOf(svc.now);
-  if (fresh || !cache || cache.month !== month || svc.now - cache.at > 60_000 || svc.env.ENVIRONMENT === "test") cache = { at: svc.now, month, used: (await modelMonth(svc, month)).total_usd };
+  if (fresh || !cache || cache.month !== month || svc.now - cache.at > 60_000 || isTest(svc.env)) cache = { at: svc.now, month, used: (await modelMonth(svc, month)).total_usd };
   const fraction = cache.used / b.monthly_usd;
   return { state: fraction >= 1 ? "capped" : fraction >= b.warn_at ? "warn" : "ok", monthly_usd: b.monthly_usd, used_usd: cache.used, fraction, warn_at: b.warn_at, reserve_sends_per_day: b.reserve_sends_per_day };
 }

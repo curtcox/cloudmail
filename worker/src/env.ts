@@ -51,6 +51,11 @@ export interface Env {
   SYNC_QUEUES?: string;
 }
 
+/** Local dev or unit-test environment (relaxed auth helpers, strict internal assertions). */
+export const isLocal = (env: Pick<Env, "ENVIRONMENT">): boolean => env.ENVIRONMENT === "local" || env.ENVIRONMENT === "test";
+export const isTest = (env: Pick<Env, "ENVIRONMENT">): boolean => env.ENVIRONMENT === "test";
+export const isProduction = (env: Pick<Env, "ENVIRONMENT">): boolean => env.ENVIRONMENT === "production";
+
 /** Minimal shape of the Email Service binding's structured send (PLAN §3). */
 export interface SendEmailBinding {
   send(message: unknown): Promise<{ messageId?: string } | void>;

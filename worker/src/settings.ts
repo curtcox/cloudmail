@@ -1,4 +1,5 @@
 import type { Svc } from "./db.ts";
+import { isTest } from "./env.ts";
 import { parseJson } from "./util.ts";
 
 export interface Settings {
@@ -41,7 +42,7 @@ let cache: { at: number; value: Settings } | null = null;
 const TTL_MS = 5_000;
 
 export async function getSettings(svc: Svc): Promise<Settings> {
-  if (cache && svc.now - cache.at < TTL_MS && svc.env.ENVIRONMENT !== "test") return cache.value;
+  if (cache && svc.now - cache.at < TTL_MS && !isTest(svc.env)) return cache.value;
   const rows = await svc.db.all<{ key: string; value: string }>("SELECT key, value FROM settings");
   const value: Settings = structuredClone(DEFAULT_SETTINGS);
   for (const r of rows) if (r.key in value) (value as unknown as Record<string, unknown>)[r.key] = parseJson(r.value, (value as unknown as Record<string, unknown>)[r.key]);

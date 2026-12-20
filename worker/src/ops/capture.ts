@@ -3,6 +3,7 @@
 // staging instance needs no mail DNS. Production and sending instances refuse them.
 import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
+import { isProduction } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { handleEmail } from "../inbound.ts";
 import { emailProviderName, isCaptureInstance } from "../providers/email.ts";
@@ -10,7 +11,7 @@ import type { Handlers, OpCtx } from "./types.ts";
 
 function requireCapture(ctx: OpCtx) {
   if (isCaptureInstance(ctx.env)) return;
-  throw new ApiError("not_configured", ctx.env.ENVIRONMENT === "production"
+  throw new ApiError("not_configured", isProduction(ctx.env)
     ? "production instances send real mail; capture operations are for staging and test instances"
     : `this instance sends mail through ${emailProviderName(ctx.env)}; capture operations need EMAIL_PROVIDER=capture`, { reason: "not_capture_instance" });
 }

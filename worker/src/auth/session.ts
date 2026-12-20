@@ -1,6 +1,7 @@
 // Browser sessions after "Sign in with devicebasedauth.org", and local-mode stand-ins.
 import { SCOPES, type Role, type Scope } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
+import { isLocal } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { newId, randomSecret, safeEqual, sha256Hex } from "../util.ts";
 import { authenticateDba } from "./dba.ts";
@@ -8,8 +9,6 @@ import { rolePrincipal, type Principal } from "./principal.ts";
 
 export const SESSION_COOKIE = "cm_session";
 export const SESSION_TTL_MS = 30 * 86_400_000;
-
-export const isLocal = (svc: Svc) => svc.env.ENVIRONMENT === "local" || svc.env.ENVIRONMENT === "test";
 
 export async function createSession(svc: Svc, userId: string, label: string): Promise<{ token: string; id: string; expiresAt: number }> {
   const id = newId("ses");
@@ -58,7 +57,7 @@ async function authenticateSession(svc: Svc, req: Request): Promise<Principal | 
 async function authenticateLocal(svc: Svc, req: Request): Promise<Principal | null> {
   const h = req.headers.get("authorization");
   if (!h?.startsWith("LocalDev ")) return null;
-  if (!isLocal(svc)) throw new ApiError("unauthorized", "LocalDev credentials only work in local mode");
+  if (!isLocal(svc.env)) throw new ApiError("unauthorized", "LocalDev credentials only work in local mode");
   const name = h.slice(9).trim().slice(0, 64);
   if (!name) throw new ApiError("unauthorized", "LocalDev needs a name");
   const user = await ensureLocalUser(svc, name);

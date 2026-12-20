@@ -58,8 +58,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
   Exported OUTBOX_STATUSES, OutboxStatus and isCancellable(outbox, now) from spec/src/operations.ts; list_outbox, worker/src/send.ts, worker/src/ops/send.ts, worker/src/ops/rates.ts and ui/src/views/mail.tsx all use them.
 - [x] Task and event kinds declared once ^task-kinds who:claude needs:ts done:2026-12-20
   WebhookTask and SubethaTask are declared once in worker/src/env.ts and reused by both TaskJob and PublishItem in worker/src/events.ts, with an exhaustive switch in worker/src/tasks.ts.
-- [ ] One isLocal check for the environment ^is-local who:claude needs:ts
-  auth/session.ts defines isLocal, but app.ts (strict scope check) and auth/dba.ts re-derive "local or test". Move it next to Env and use it everywhere; do the same for any other ENVIRONMENT comparison that means the same thing.
+- [x] One isLocal check for the environment ^is-local who:claude needs:ts done:2026-12-20
+  Moved isLocal alongside isTest and isProduction into worker/src/env.ts and replaced every direct env.ENVIRONMENT comparison in worker/src/ with them.
 - [ ] One entry wrapper for request metering and flushing ^entry-wrapper who:claude needs:ts
   Eight entry points (app.ts, mcp.ts, routes.ts, front.ts, index.ts, inbound.ts, tasks.ts, pipeline/sandbox.ts) each call svc.meter.add("workers.requests", 1) and flush by hand. One wrapper builds the Svc, meters the request and flushes, so a new entry point can't forget.
 - [ ] Test that SQL CHECK lists match the spec enums ^sql-enum-check who:claude needs:ts,tests after:route-types,outbox-statuses

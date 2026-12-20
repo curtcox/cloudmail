@@ -2,9 +2,10 @@
 import type { Hono } from "hono";
 import { OPERATIONS } from "@cloudmail/spec";
 import type { AppEnv } from "./app.ts";
-import { authenticate, isLocal } from "./auth/session.ts";
+import { authenticate } from "./auth/session.ts";
 import { mailboxesFor } from "./access.ts";
 import { makeSvc, type Svc } from "./db.ts";
+import { isLocal } from "./env.ts";
 import { hubStub } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
 import { handleEmail } from "./inbound.ts";
@@ -89,7 +90,7 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
   // Local mode: inject a message as if Email Routing delivered it.
   app.post("/dev/inbound", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc)) throw new ApiError("not_found", "only in local mode");
+    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
     const to = c.req.query("to");
     const from = c.req.query("from");
     if (!to || !from) throw new ApiError("bad_request", "?to=…&from=… are required; the body is the raw message (.eml)");
@@ -106,14 +107,14 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
   // Local mode: what would have been sent.
   app.get("/dev/outbox", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc)) throw new ApiError("not_found", "only in local mode");
+    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
     const list = await c.env.MAIL.list({ prefix: "capture/", limit: 100, include: ["customMetadata"] });
     const items = await Promise.all(list.objects.map(async (o) => ({ key: o.key, uploaded: o.uploaded, meta: o.customMetadata ?? {} })));
     return c.json({ captured: items.sort((a, b) => +b.uploaded - +a.uploaded) });
   });
   app.get("/dev/outbox/:key{.+}", async (c) => {
     const svc = makeSvc(c.env, (p) => c.executionCtx.waitUntil(p));
-    if (!isLocal(svc)) throw new ApiError("not_found", "only in local mode");
+    if (!isLocal(svc.env)) throw new ApiError("not_found", "only in local mode");
     const obj = await c.env.MAIL.get(`capture/${c.req.param("key")}`);
     return obj ? new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8" } }) : c.text("not found", 404);
   });
