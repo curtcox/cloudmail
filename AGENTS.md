@@ -68,6 +68,8 @@ and read what would have been sent at `/dev/outbox`.
 - **Meter what costs money.** D1 rows are metered automatically by `Db`; add `svc.meter.add(...)`
   for R2, queues, Durable Objects, AI and sends, with product keys from `costs.yaml`.
 - **Vendored code** in `worker/src/vendor/devicebasedauth` is unmodified; see its README.
+  Checked by `pnpm run check:boundaries` (`.dependency-cruiser.cjs` enforces vendor isolation and
+  package import directions; `scripts/check-vendor.ts` verifies `SHA256SUMS`).
 - **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
   unchecked; private hosts are refused (`isPrivateHost`).
 - **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private

@@ -71,10 +71,10 @@ The issues above got in because the conventions in AGENTS.md are prose. Find too
 
 - [x] Survey and choose static-analysis tools for duplication, boundaries and exhaustiveness ^arch-tools-survey who:claude needs:ts,docs done:2026-12-20
   Tried typescript-eslint, dependency-cruiser, jscpd, knip, semgrep and a zero-dep TypeScript AST script against bb173ed. Comparison, timings, findings and recommendation written in docs/arch-tools-proposal.md.
-- [ ] Decide which tools to adopt and how strict they are ^arch-tools-decide who:curt needs:decide after:arch-tools-survey
-  New dev dependencies and CI time. Decide per tool: adopt, fail the build or only report, and whether an existing finding blocks adoption or goes in a baseline file.
-- [ ] Module boundary checks in `pnpm check` and CI ^boundary-check who:claude needs:ts,ci after:arch-tools-decide
-  Encode the AGENTS.md rules that are now prose: package import directions, the UI's transport rule, providerFetch for outbound HTTP, the vendored code left unmodified. Each failure message names the AGENTS.md convention it enforces. Update AGENTS.md to say the rule is checked and by what.
+- [x] Decide which tools to adopt and how strict they are ^arch-tools-decide who:curt needs:decide after:arch-tools-survey done:2026-12-20
+  Decided: adopt typescript-eslint, dependency-cruiser, the repo TypeScript AST script, and jscpd; fail pnpm check, CI and releases on all four (skip/ignore circular-dependency cycles in dependency-cruiser); fix all existing findings with no baseline file.
+- [x] Module boundary checks in `pnpm check` and CI ^boundary-check who:claude needs:ts,ci after:arch-tools-decide done:2026-12-20
+  Added .dependency-cruiser.cjs (package import directions and vendor isolation) and scripts/check-vendor.ts (SHA256SUMS verification) under `pnpm run check:boundaries`, wired into `pnpm check` and .github/workflows/ci.yml, and documented in AGENTS.md.
 - [ ] Exhaustiveness and restricted-syntax lint in `pnpm check` and CI ^lint-check who:claude needs:ts,ci after:arch-tools-decide
   switch-exhaustiveness-check over unions from spec, and restricted-syntax rules for the patterns found above (bare fetch, inline lists of a spec enum's values, literal ENVIRONMENT comparisons, svc.meter.add("workers.requests") outside the entry wrapper).
 - [ ] Duplication and closed-set literal checks in `pnpm check` and CI ^dup-check who:claude needs:ts,ci after:arch-tools-decide

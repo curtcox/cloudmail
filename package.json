@@ -12,14 +12,19 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "costs": "node scripts/generate-costs.mjs",
-    "check": "node scripts/generate-costs.mjs --check && pnpm typecheck && pnpm test",
+    "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src && node --experimental-strip-types --no-warnings scripts/check-vendor.ts",
+    "check": "node scripts/generate-costs.mjs --check && pnpm run check:boundaries && pnpm typecheck && pnpm test",
     "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts",
     "cloudmail": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
     "e2e": "pnpm --filter @cloudmail/e2e e2e"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "jscpd": "^5.4.4",
     "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0",
     "vitest": "4.1.12",
     "yaml": "^2.9.1"
   },
