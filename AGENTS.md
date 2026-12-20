@@ -71,10 +71,13 @@ and read what would have been sent at `/dev/outbox`.
   Checked by `pnpm run check:boundaries` (`.dependency-cruiser.cjs` enforces vendor isolation and
   package import directions; `scripts/check-vendor.ts` verifies `SHA256SUMS`).
 - **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
-  unchecked; private hosts are refused (`isPrivateHost`).
+  unchecked; private hosts are refused (`isPrivateHost`). Checked by `pnpm run lint`
+  (`eslint.config.mjs` forbids bare `fetch` outside `worker/src/providers/http.ts`).
 - **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private
   endpoints for the UI. Every request goes through `send()` in `ui/src/transport.ts` (never a
-  bare `fetch`, `<img>` or link to `/v1/`), so the embedded UI works behind a gateway. After
+  bare `fetch`, `<img>` or link to `/v1/`), so the embedded UI works behind a gateway. Checked by
+  `pnpm run lint` (`eslint.config.mjs` forbids bare `fetch`, `EventSource`, and JSX `<a href>` /
+  `<img src>` targeting `/v1/`) and `pnpm run check:boundaries`. After
   changing it, run `pnpm dev` and check the page in a browser (and `ui/embed-demo/` for the
   embedded UI).
 - Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.

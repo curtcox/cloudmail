@@ -109,6 +109,8 @@ export function validate(schema: JsonSchema, value: unknown, opts: { coerce?: bo
       v = out;
       break;
     }
+    case undefined:
+      break;
   }
   return { value: v, problems };
 }

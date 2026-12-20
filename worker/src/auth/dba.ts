@@ -5,6 +5,7 @@ import { NAMESPACE, SCOPES, roleScopes, satisfiedBy, type Role, type Scope } fro
 import type { Svc } from "../db.ts";
 import { isLocal, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import { providerFetch } from "../providers/http.ts";
 import { createOidcClient, createSiteAuth, type SiteAuth, type SiteAuthResult } from "../vendor/devicebasedauth/site.js";
 import type { Principal } from "./principal.ts";
 
@@ -13,7 +14,7 @@ export const audience = (env: Env) => new URL(env.PUBLIC_URL).host;
 
 /** In local mode and tests DBA_JWKS stands in for the issuer's keys, and R2 "dba-fixture/<url>" for its other documents. */
 export function dbaFetch(env: Env): (input: string, init?: RequestInit) => Promise<Response> {
-  if (!isLocal(env) || !env.DBA_JWKS) return (input, init) => fetch(input, init);
+  if (!isLocal(env) || !env.DBA_JWKS) return (input, init) => providerFetch(input, init);
   return async (input) => {
     if (input === `${dbaIssuer(env)}/.well-known/jwks.json`) return new Response(env.DBA_JWKS, { headers: { "content-type": "application/json" } });
     const obj = await env.MAIL.get(`dba-fixture/${encodeURIComponent(input)}`);

@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "costs": "node scripts/generate-costs.mjs",
     "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src && node --experimental-strip-types --no-warnings scripts/check-vendor.ts",
-    "check": "node scripts/generate-costs.mjs --check && pnpm run check:boundaries && pnpm typecheck && pnpm test",
+    "lint": "eslint --max-warnings 0 spec/src worker/src ui/src cli/src",
+    "check": "node scripts/generate-costs.mjs --check && pnpm run check:boundaries && pnpm run lint && pnpm typecheck && pnpm test",
     "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts",
     "cloudmail": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
     "e2e": "pnpm --filter @cloudmail/e2e e2e"

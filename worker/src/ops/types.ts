@@ -10,6 +10,5 @@ export interface OpCtx extends Svc {
 }
 
 // Inputs are validated against the operation's schema before a handler sees them.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Handler = (ctx: OpCtx, input: any) => Promise<unknown>;
 export type Handlers = Record<string, Handler>;

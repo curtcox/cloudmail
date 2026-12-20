@@ -27,7 +27,10 @@ function routePath(r: Route): string {
     case "mail": return `/m/${encodeURIComponent(r.mailbox)}/${r.thread ? `t/${encodeURIComponent(r.thread)}` : `q/${encodeURIComponent(r.q)}`}`;
     case "rules": return r.id ? `/rules/${encodeURIComponent(r.id)}` : "/rules";
     case "admin": return `/admin/${r.tab}`;
-    default: return `/${r.view}`;
+    case "drafts":
+    case "outbox":
+    case "approvals":
+      return `/${r.view}`;
   }
 }
 
