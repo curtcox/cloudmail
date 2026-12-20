@@ -69,8 +69,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
 
 The issues above got in because the conventions in AGENTS.md are prose. Find tools that check them mechanically and run them in `pnpm check`, CI and the release workflow, so a local patch that bypasses a module or repeats a closed set fails before review.
 
-- [ ] Survey and choose static-analysis tools for duplication, boundaries and exhaustiveness ^arch-tools-survey who:claude needs:ts,docs
-  Try each against the current tree and record what it finds among the issues above, its false positives, run time and whether it works with the workspace's TypeScript sources (no build step). Candidates: typescript-eslint (switch-exhaustiveness-check, no-restricted-imports, no-restricted-syntax for bare fetch and literal ENVIRONMENT comparisons), dependency-cruiser (module boundaries: spec imports nothing from worker or ui; the UI reaches /v1 only through transport.ts; outbound HTTP only through providers/http.ts), jscpd (copy-paste detection, e.g. the route schemas), knip (unused exports and files), semgrep (custom patterns), and a small repository script that flags string literals from spec's closed sets appearing outside spec. Write up the comparison and a recommendation as a proposal for the owner.
+- [x] Survey and choose static-analysis tools for duplication, boundaries and exhaustiveness ^arch-tools-survey who:claude needs:ts,docs done:2026-12-20
+  Tried typescript-eslint, dependency-cruiser, jscpd, knip, semgrep and a zero-dep TypeScript AST script against bb173ed. Comparison, timings, findings and recommendation written in docs/arch-tools-proposal.md.
 - [ ] Decide which tools to adopt and how strict they are ^arch-tools-decide who:curt needs:decide after:arch-tools-survey
   New dev dependencies and CI time. Decide per tool: adopt, fail the build or only report, and whether an existing finding blocks adoption or goes in a baseline file.
 - [ ] Module boundary checks in `pnpm check` and CI ^boundary-check who:claude needs:ts,ci after:arch-tools-decide
