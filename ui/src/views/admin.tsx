@@ -1,3 +1,4 @@
+import type { Route } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
 import { FileLink } from "../link.tsx";
@@ -24,7 +25,7 @@ async function change(f: () => Promise<unknown>, done: string, reload: () => voi
   void refreshSidebar();
 }
 
-function Routes({ routes }: { routes: { type: string; target: string }[] }) {
+function Routes({ routes }: { routes: Route[] }) {
   return <>{routes.map((r) => <span class="chip">{r.type === "mailbox" ? "→ mailbox" : `${r.type} → ${r.target}`}</span>)}</>;
 }
 

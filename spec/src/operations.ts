@@ -48,6 +48,12 @@ const email = s.str({ maxLength: 320, pattern: "^[^\\s@<>]+@[^\\s@<>]+$" });
 const emails = s.arr(s.str({ maxLength: 400 }), { maxItems: 50, description: "Addresses, optionally with display names" });
 const labelNames = s.arr(s.str({ minLength: 1, maxLength: 100 }), { maxItems: 20 });
 const rule = { ...RULE_SCHEMA, $schema: undefined, $id: undefined, $defs: undefined, title: undefined, properties: { ...RULE_SCHEMA.properties, match: s.obj({}, { additionalProperties: true, description: "Matcher (see /v1/schemas/rule.json)" }), actions: s.arr(s.obj({}, { additionalProperties: true }), { minItems: 1, maxItems: 20, description: "Actions (see /v1/schemas/rule.json)" }) } } as unknown as JsonSchema;
+export const ROUTE_TYPES = ["mailbox", "forward", "subetha", "webhook", "function"] as const;
+export type RouteType = (typeof ROUTE_TYPES)[number];
+export interface Route { type: RouteType; target: string }
+export const ROUTE_SCHEMA = s.obj({ type: s.enum([...ROUTE_TYPES]), target: s.str({ maxLength: 500 }) });
+export const ROUTES_SCHEMA = s.arr(ROUTE_SCHEMA, { maxItems: 20 });
+
 const automationState = s.enum(["draft", "shadow", "live", "paused"]);
 const modify = {
   "add_labels?": labelNames,
@@ -133,8 +139,8 @@ export const OPERATIONS: Operation[] = [
   op({ name: "create_mailbox", method: "POST", path: "/v1/admin/mailboxes", summary: "Create a mailbox", scope: "admin:addresses", input: s.obj({ name: s.str({ minLength: 1, maxLength: 100 }), "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) }), tags: ["admin"] }),
   op({ name: "update_mailbox", method: "PATCH", path: "/v1/admin/mailboxes/{id}", summary: "Rename a mailbox, change members or retention", scope: "admin:addresses", input: s.obj({ id, "name?": s.str({ minLength: 1, maxLength: 100 }), "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) }), tags: ["admin"] }),
   op({ name: "list_addresses", method: "GET", path: "/v1/admin/addresses", summary: "Addresses with their routes (the routing table)", scope: "admin:routing", input: s.obj({ "domain?": id }), tags: ["admin"], readOnly: true }),
-  op({ name: "create_address", method: "POST", path: "/v1/admin/addresses", summary: "Create a mailbox address, alias, group or catch-all with its routes", scope: "admin:routing", input: s.obj({ address: s.str({ minLength: 3, maxLength: 320, description: "local@domain, or *@domain for a catch-all" }), "routes?": s.arr(s.obj({ type: s.enum(["mailbox", "forward", "subetha", "webhook", "function"]), target: s.str({ maxLength: 500 }) }), { maxItems: 20 }), "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }) }), tags: ["admin"] }),
-  op({ name: "update_address", method: "PATCH", path: "/v1/admin/addresses/{id}", summary: "Change an address's routes, sending permission, display name or signature", scope: "admin:routing", input: s.obj({ id, "routes?": s.arr(s.obj({ type: s.enum(["mailbox", "forward", "subetha", "webhook", "function"]), target: s.str({ maxLength: 500 }) }), { maxItems: 20 }), "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }), "enabled?": s.bool() }), tags: ["admin"] }),
+  op({ name: "create_address", method: "POST", path: "/v1/admin/addresses", summary: "Create a mailbox address, alias, group or catch-all with its routes", scope: "admin:routing", input: s.obj({ address: s.str({ minLength: 3, maxLength: 320, description: "local@domain, or *@domain for a catch-all" }), "routes?": ROUTES_SCHEMA, "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }) }), tags: ["admin"] }),
+  op({ name: "update_address", method: "PATCH", path: "/v1/admin/addresses/{id}", summary: "Change an address's routes, sending permission, display name or signature", scope: "admin:routing", input: s.obj({ id, "routes?": ROUTES_SCHEMA, "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }), "enabled?": s.bool() }), tags: ["admin"] }),
   op({ name: "delete_address", method: "DELETE", path: "/v1/admin/addresses/{id}", summary: "Delete an address; mail to it is rejected afterwards", scope: "admin:routing", input: s.obj({ id }), tags: ["admin"], destructive: true }),
 
   // ---- Admin: filtering

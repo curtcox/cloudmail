@@ -1,7 +1,8 @@
+import type { Route } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { parseJson } from "../util.ts";
 
-export interface Route { type: "mailbox" | "forward" | "subetha" | "webhook" | "function"; target: string }
+export type { Route, RouteType } from "@cloudmail/spec";
 export interface AddressRow { id: string; domain_id: string; address: string; routes: string; send_allowed: number; display_name: string; signature: string; enabled: number }
 
 /** The address that receives mail for `rcpt`: exact, then without +tag, then the domain's catch-all. */

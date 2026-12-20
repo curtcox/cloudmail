@@ -100,15 +100,28 @@ export async function processInbound(svc: Svc, job: InboundJob): Promise<Deliver
 
   const deliveries: Delivery[] = [];
   for (const route of routes) {
-    if (route.type === "mailbox") {
-      const d = await deliverToMailbox(svc, route.target, parsed, job, flags, red);
-      if (d) deliveries.push(d);
-    } else if (route.type === "function") {
-      await runRouteFunction(svc, route.target, parsed, job);
-    } else if (route.type === "subetha") {
-      await publishEvent(svc, { kind: "subetha", topic: route.target, title: parsed.subject || "(no subject)", message: `From ${parsed.fromName || parsed.from}: ${parsed.text.slice(0, 500)}` });
-    } else if (route.type === "webhook") {
-      await publishEvent(svc, { kind: "webhook", url: route.target, body: JSON.stringify({ type: "message.received", recipient: job.recipient, from: parsed.from, subject: parsed.subject, date: parsed.date, text: parsed.text.slice(0, 10_000), untrusted_content: true }) });
+    switch (route.type) {
+      case "mailbox": {
+        const d = await deliverToMailbox(svc, route.target, parsed, job, flags, red);
+        if (d) deliveries.push(d);
+        break;
+      }
+      case "function":
+        await runRouteFunction(svc, route.target, parsed, job);
+        break;
+      case "subetha":
+        await publishEvent(svc, { kind: "subetha", topic: route.target, title: parsed.subject || "(no subject)", message: `From ${parsed.fromName || parsed.from}: ${parsed.text.slice(0, 500)}` });
+        break;
+      case "webhook":
+        await publishEvent(svc, { kind: "webhook", url: route.target, body: JSON.stringify({ type: "message.received", recipient: job.recipient, from: parsed.from, subject: parsed.subject, date: parsed.date, text: parsed.text.slice(0, 10_000), untrusted_content: true }) });
+        break;
+      case "forward":
+        // Forward routes were handled synchronously during email() before queuing.
+        break;
+      default: {
+        const _exhaustive: never = route.type;
+        throw new Error(`unknown route type ${String(_exhaustive)}`);
+      }
     }
   }
   await dropOriginal(svc, red, originalRawKey);

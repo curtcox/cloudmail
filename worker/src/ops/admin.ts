@@ -1,5 +1,5 @@
 // Admin: people, domains, mailboxes, addresses and routes, settings, filters (PLAN §8).
-import { EMAIL_RE } from "@cloudmail/spec";
+import { EMAIL_RE, type Route } from "@cloudmail/spec";
 import { requireHuman } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -7,15 +7,30 @@ import { cloudflareApi } from "../providers/cloudflare.ts";
 import { getSettings, putSettings, type Settings } from "../settings.ts";
 import { newId, parseJson, randomSecret, sha256Hex } from "../util.ts";
 import type { Handlers, OpCtx } from "./types.ts";
-import type { Route } from "../pipeline/addresses.ts";
 
 async function validateRoutes(ctx: OpCtx, routes: Route[]) {
   for (const r of routes) {
-    if (r.type === "mailbox" && !(await ctx.db.first("SELECT 1 FROM mailboxes WHERE id = ?", r.target))) throw new ApiError("validation_failed", `no mailbox ${r.target}`);
-    if (r.type === "forward" && !EMAIL_RE.test(r.target)) throw new ApiError("validation_failed", `forward target ${r.target} is not an email address`);
-    if (r.type === "webhook" && !/^https:\/\//.test(r.target)) throw new ApiError("validation_failed", "webhook routes need an https URL");
-    if (r.type === "function" && !(await ctx.db.first("SELECT 1 FROM rules WHERE id = ? AND kind = 'function'", r.target))) throw new ApiError("validation_failed", `no function ${r.target}`);
-    if (r.type === "subetha" && !r.target.trim()) throw new ApiError("validation_failed", "subetha routes need a topic");
+    switch (r.type) {
+      case "mailbox":
+        if (!(await ctx.db.first("SELECT 1 FROM mailboxes WHERE id = ?", r.target))) throw new ApiError("validation_failed", `no mailbox ${r.target}`);
+        break;
+      case "forward":
+        if (!EMAIL_RE.test(r.target)) throw new ApiError("validation_failed", `forward target ${r.target} is not an email address`);
+        break;
+      case "webhook":
+        if (!/^https:\/\//.test(r.target)) throw new ApiError("validation_failed", "webhook routes need an https URL");
+        break;
+      case "function":
+        if (!(await ctx.db.first("SELECT 1 FROM rules WHERE id = ? AND kind = 'function'", r.target))) throw new ApiError("validation_failed", `no function ${r.target}`);
+        break;
+      case "subetha":
+        if (!r.target.trim()) throw new ApiError("validation_failed", "subetha routes need a topic");
+        break;
+      default: {
+        const _exhaustive: never = r.type;
+        throw new ApiError("validation_failed", `unknown route type ${String(_exhaustive)}`);
+      }
+    }
   }
 }
 
