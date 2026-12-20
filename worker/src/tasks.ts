@@ -67,5 +67,9 @@ export async function runTask(svc: Svc, job: TaskJob): Promise<void> {
       const { mirrorMessage } = await import("./subetha.ts");
       return mirrorMessage(svc, job.mirrorId, job.messageId);
     }
+    default: {
+      const _exhaustive: never = job;
+      throw new Error(`unknown task kind ${String((_exhaustive as { kind: string }).kind)}`);
+    }
   }
 }

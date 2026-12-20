@@ -56,8 +56,8 @@ From an architecture review on 2026-12-20. The operation list is declared once a
   Exported ROUTE_TYPES, RouteType, Route, ROUTE_SCHEMA and ROUTES_SCHEMA from spec/src/operations.ts; create_address and update_address share ROUTES_SCHEMA, worker/src/pipeline/addresses.ts and ui/src/views/admin.tsx import Route from spec, and route switches in worker/src/ops/admin.ts and worker/src/inbound.ts are exhaustive.
 - [x] Outbox statuses and the cancellable rule in spec ^outbox-statuses who:claude needs:ts done:2026-12-20
   Exported OUTBOX_STATUSES, OutboxStatus and isCancellable(outbox, now) from spec/src/operations.ts; list_outbox, worker/src/send.ts, worker/src/ops/send.ts, worker/src/ops/rates.ts and ui/src/views/mail.tsx all use them.
-- [ ] Task and event kinds declared once ^task-kinds who:claude needs:ts
-  The same union is in worker/src/events.ts and worker/src/env.ts. Keep one definition and import it.
+- [x] Task and event kinds declared once ^task-kinds who:claude needs:ts done:2026-12-20
+  WebhookTask and SubethaTask are declared once in worker/src/env.ts and reused by both TaskJob and PublishItem in worker/src/events.ts, with an exhaustive switch in worker/src/tasks.ts.
 - [ ] One isLocal check for the environment ^is-local who:claude needs:ts
   auth/session.ts defines isLocal, but app.ts (strict scope check) and auth/dba.ts re-derive "local or test". Move it next to Env and use it everywhere; do the same for any other ENVIRONMENT comparison that means the same thing.
 - [ ] One entry wrapper for request metering and flushing ^entry-wrapper who:claude needs:ts

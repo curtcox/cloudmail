@@ -84,9 +84,12 @@ export interface OutboundJob {
   outboxId: string;
 }
 
+export type WebhookTask = { kind: "webhook"; url: string; body: string; secret?: string; ruleId?: string; intentId?: string; webhookId?: string; attempt?: number };
+export type SubethaTask = { kind: "subetha"; topic: string; title?: string; message: string; priority?: number; click?: string; intentId?: string };
+
 export type TaskJob =
-  | { kind: "webhook"; url: string; body: string; secret?: string; ruleId?: string; intentId?: string; webhookId?: string; attempt?: number }
-  | { kind: "subetha"; topic: string; title?: string; message: string; priority?: number; click?: string; intentId?: string }
+  | WebhookTask
+  | SubethaTask
   | { kind: "send_event"; event: Record<string, unknown> }
   | { kind: "mirror"; mirrorId: string; messageId: string }
   | { kind: "sink"; records: SinkRecord[] };
