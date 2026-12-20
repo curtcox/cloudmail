@@ -12,6 +12,7 @@ import { buildMime, newMessageId } from "./mail/mime.ts";
 import { formatAddress, type ParsedMail } from "./mail/parse.ts";
 import { loadBody, storeMessage } from "./mail/store.ts";
 import { publishEvent } from "./events.ts";
+import { routesToMailbox } from "./pipeline/addresses.ts";
 import { emailProvider } from "./providers/email.ts";
 import { bareAddress, domainOf, newId, parseJson } from "./util.ts";
 
@@ -63,7 +64,7 @@ export function normalizeRecipients(list: string[]): { display: string[]; bare: 
 /** Addresses routed to a mailbox that may send. */
 export async function sendableAddresses(svc: Svc, mailboxId: string): Promise<{ address: string; display_name: string; signature: string }[]> {
   const rows = await svc.db.all<{ address: string; routes: string; display_name: string; signature: string }>("SELECT address, routes, display_name, signature FROM addresses WHERE enabled = 1 AND send_allowed = 1 AND address NOT LIKE '*@%'");
-  return rows.filter((a) => parseJson<{ type: string; target: string }[]>(a.routes, []).some((r) => r.type === "mailbox" && r.target === mailboxId));
+  return rows.filter((a) => routesToMailbox(a.routes, mailboxId));
 }
 
 export async function suppressedAmong(svc: Svc, addrs: string[]): Promise<string[]> {

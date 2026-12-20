@@ -5,6 +5,7 @@
 import type { Svc } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { loadBody } from "./mail/store.ts";
+import type { MirrorSource } from "@cloudmail/spec";
 import { providerFetch } from "./providers/http.ts";
 import { checkSend, queueSend, sendableAddresses, type Compose } from "./send.ts";
 import { getSettings } from "./settings.ts";
@@ -57,7 +58,7 @@ export async function publishEnvelope(svc: Svc, env: Envelope & Record<string, u
   }
 }
 
-interface MirrorRow { id: string; source: "mailbox" | "label" | "thread"; source_id: string; mailbox_id: string; workspace: string; channel: string; reply_from: string | null; created_by: string; created_at: number }
+interface MirrorRow { id: string; source: MirrorSource; source_id: string; mailbox_id: string; workspace: string; channel: string; reply_from: string | null; created_by: string; created_at: number }
 
 /** Mirrors that a newly delivered message belongs to. */
 export async function mirrorsFor(svc: Svc, mailboxId: string, messageId: string, threadId: string): Promise<string[]> {

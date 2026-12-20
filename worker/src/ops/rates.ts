@@ -1,6 +1,6 @@
 // Rate monitoring and throttling (PLAN §8): rates by hour and dimension, limits in effect, paused
 // senders, the audit log.
-import { OUTBOX_STATUSES, type OutboxStatus } from "@cloudmail/spec";
+import { LIMIT_DIRECTIONS, OUTBOX_STATUSES, type LimitDirection, type OutboxStatus, type RateDimension } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { DEFAULT_LIMITS, bucketName, limitFor, peekBucket, type Direction, type Level } from "../limits.ts";
@@ -12,7 +12,7 @@ import type { Handlers } from "./types.ts";
 const HOUR = 3_600_000;
 
 export const rateHandlers: Handlers = {
-  async get_rates(ctx, input: { hours?: number; by?: "domain" | "address" | "user" | "credential" | "rule" }) {
+  async get_rates(ctx, input: { hours?: number; by?: RateDimension }) {
     const hours = input.hours ?? 24;
     const since = ctx.now - hours * HOUR;
     const bucket = (col: string) => `CAST(${col} / ${HOUR} AS INTEGER) * ${HOUR}`;
@@ -35,7 +35,7 @@ export const rateHandlers: Handlers = {
     let top: { key: string; inbound: number; outbound: number }[] = [];
     if (input.by) {
       const m = new Map<string, { key: string; inbound: number; outbound: number }>();
-      const add = (key: string, dir: "inbound" | "outbound", n: number) => { const e = m.get(key) ?? { key, inbound: 0, outbound: 0 }; e[dir] += n; m.set(key, e); };
+      const add = (key: string, dir: LimitDirection, n: number) => { const e = m.get(key) ?? { key, inbound: 0, outbound: 0 }; e[dir] += n; m.set(key, e); };
       if (input.by === "domain" || input.by === "address") {
         for (const r of await ctx.db.all<{ recipient: string; n: number }>("SELECT recipient, COUNT(*) AS n FROM messages WHERE direction = 'in' AND received_at >= ? GROUP BY recipient", since)) add(input.by === "domain" ? domainOf(r.recipient) : r.recipient, "inbound", r.n);
         for (const r of await ctx.db.all<{ from_addr: string; n: number }>("SELECT from_addr, COALESCE(SUM(json_array_length(recipients_json)), 0) AS n FROM outbox WHERE created_at >= ? AND status NOT IN ('cancelled', 'held') GROUP BY from_addr", since)) add(input.by === "domain" ? domainOf(r.from_addr) : r.from_addr, "outbound", r.n);
@@ -64,7 +64,7 @@ export const rateHandlers: Handlers = {
   async list_limits(ctx) {
     const rows = await ctx.db.all<{ id: string; level: Level; key: string; direction: Direction; per_minute: number; per_day: number; updated_at: number }>("SELECT * FROM limits ORDER BY direction, level, key");
     const effective = [];
-    for (const direction of ["outbound", "inbound"] as const) {
+    for (const direction of LIMIT_DIRECTIONS) {
       for (const [level, def] of Object.entries(DEFAULT_LIMITS[direction]) as [Level, { per_minute: number; per_day: number }][]) {
         const levelRow = rows.find((r) => r.direction === direction && r.level === level && r.key === "*");
         effective.push({ direction, level, key: "*", per_minute: levelRow?.per_minute ?? def.per_minute, per_day: levelRow?.per_day ?? def.per_day, source: levelRow ? "set" : "default" });

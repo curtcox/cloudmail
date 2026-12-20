@@ -1,5 +1,5 @@
 // Admin: people, domains, mailboxes, addresses and routes, settings, filters (PLAN §8).
-import { EMAIL_RE, type Route } from "@cloudmail/spec";
+import { EMAIL_RE, type FilterAction, type FilterMatch, type Role, type Route } from "@cloudmail/spec";
 import { requireHuman } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -75,7 +75,7 @@ export const adminHandlers: Handlers = {
     return { id, subject: input.subject, role: input.role, name: input.name ?? "", mailboxes: input.mailboxes ?? [] };
   },
 
-  async update_user(ctx, input: { id: string; role?: "owner" | "admin" | "member"; name?: string }) {
+  async update_user(ctx, input: { id: string; role?: Role; name?: string }) {
     const u = await ctx.db.first<{ role: string }>("SELECT role FROM users WHERE id = ? AND removed_at IS NULL", input.id);
     if (!u) throw new ApiError("not_found", "no such person");
     if (input.role !== undefined && input.role !== u.role) {
@@ -265,7 +265,7 @@ export const adminHandlers: Handlers = {
     return { filters: await ctx.db.all("SELECT id, action, match, value, note, hits, created_by, created_at FROM filters ORDER BY created_at DESC") };
   },
 
-  async create_filter(ctx, input: { action: "block" | "allow"; match: "address" | "domain" | "ip"; value: string; note?: string }) {
+  async create_filter(ctx, input: { action: FilterAction; match: FilterMatch; value: string; note?: string }) {
     const value = input.value.trim().toLowerCase();
     if (input.match === "address" && !EMAIL_RE.test(value)) throw new ApiError("validation_failed", "not an email address");
     if (input.match === "domain" && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(value)) throw new ApiError("validation_failed", "not a domain name");

@@ -398,6 +398,16 @@ export interface RuleOutcome {
   stop: boolean;
 }
 
+/** Update a label list with any label/remove_label actions so later rules see earlier changes. */
+export function applyLabelActions(labels: string[], actions: Action[]): string[] {
+  let next = labels;
+  for (const a of actions) {
+    if ("label" in a && !next.includes(a.label)) next = [...next, a.label];
+    if ("remove_label" in a) next = next.filter((l) => l !== a.remove_label);
+  }
+  return next;
+}
+
 /** Evaluate a list of rules in order. `stop` ends evaluation after the rule that has it. */
 export function evaluateRules(rules: { id: string; rule: Rule }[], f: MailFacts): { id: string; outcome: RuleOutcome }[] {
   const out: { id: string; outcome: RuleOutcome }[] = [];
@@ -408,10 +418,7 @@ export function evaluateRules(rules: { id: string; rule: Rule }[], f: MailFacts)
     const stop = matched && rule.actions.some((a) => actionKind(a) === "stop");
     out.push({ id, outcome: { matched, actions, stop } });
     // Later rules see labels added by earlier ones, the way a person reading the rules would expect.
-    for (const a of actions) {
-      if ("label" in a && !facts.labels.includes(a.label)) facts.labels.push(a.label);
-      if ("remove_label" in a) facts.labels = facts.labels.filter((l) => l !== a.remove_label);
-    }
+    facts.labels = applyLabelActions(facts.labels, actions);
     if (stop) break;
   }
   return out;

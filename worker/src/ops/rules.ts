@@ -1,5 +1,5 @@
 // Rules and functions (PLAN §7): create, review, dry-run, shadow, enable, trace, undo, AI assistance.
-import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Rule } from "@cloudmail/spec";
+import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Rule, type RuleScope } from "@cloudmail/spec";
 import { requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Put } from "../db.ts";
@@ -38,7 +38,7 @@ async function requireRule(ctx: OpCtx, id: string, scope: "mail:read" | "rules:w
   return r;
 }
 
-async function resolveScope(ctx: OpCtx, input: { mailbox?: string; scope?: "mailbox" | "admin" }): Promise<{ scope: "mailbox" | "admin"; mailboxId: string | null }> {
+async function resolveScope(ctx: OpCtx, input: { mailbox?: string; scope?: RuleScope }): Promise<{ scope: RuleScope; mailboxId: string | null }> {
   if (input.scope === "admin") {
     if (!isAdmin(ctx)) throw new ApiError("forbidden", "only admins can create admin-scope rules", { reason: "admin_scope" });
     return { scope: "admin", mailboxId: null };
@@ -95,7 +95,7 @@ export async function applyRuleState(ctx: OpCtx, id: string, state: RuleRow["sta
 }
 
 export const ruleHandlers: Handlers = {
-  async list_rules(ctx, input: { mailbox?: string; scope?: "mailbox" | "admin" }) {
+  async list_rules(ctx, input: { mailbox?: string; scope?: RuleScope }) {
     const rows: RuleRow[] = [];
     if (input.scope !== "mailbox" && isAdmin(ctx)) rows.push(...await ctx.db.all<RuleRow>("SELECT * FROM rules WHERE scope = 'admin' ORDER BY position, created_at"));
     if (input.scope !== "admin") {
@@ -113,7 +113,7 @@ export const ruleHandlers: Handlers = {
     return { ...ruleOut(r), versions, ...(code !== undefined ? { code, store } : {}) };
   },
 
-  async create_rule(ctx, input: { rule: unknown; mailbox?: string; scope?: "mailbox" | "admin"; position?: number }) {
+  async create_rule(ctx, input: { rule: unknown; mailbox?: string; scope?: RuleScope; position?: number }) {
     const { scope, mailboxId } = await resolveScope(ctx, input);
     const rule = checkRule(input.rule, scope === "admin");
     const id = newId("ru");
@@ -125,7 +125,7 @@ export const ruleHandlers: Handlers = {
     return { ...ruleOut(await getRow(ctx, id)), next: "Review it (review_rule), try it on recent mail (dry_run_rule), then move it to shadow or live (set_rule_state)." };
   },
 
-  async create_function(ctx, input: { name: string; code: string; description?: string; manifest?: FunctionManifest; mailbox?: string; scope?: "mailbox" | "admin" }) {
+  async create_function(ctx, input: { name: string; code: string; description?: string; manifest?: FunctionManifest; mailbox?: string; scope?: RuleScope }) {
     const { scope, mailboxId } = await resolveScope(ctx, input);
     const manifest = checkManifest(input.manifest);
     const hash = await storeCode(ctx, input.code);

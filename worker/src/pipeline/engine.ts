@@ -1,6 +1,6 @@
 // The rule engine (PLAN §7): evaluate live and shadow rules and functions for one message, check
 // every intent against policy, apply what is allowed, trace everything, and pause rules that misbehave.
-import { ACTION_DESCRIPTORS, actionDestination, actionKind, IRREVERSIBLE, matches, unpackAction, usesAi, type Action, type AutomationState, type FunctionManifest, type MailFacts, type Rule, type RuleKind, type RuleScope } from "@cloudmail/spec";
+import { ACTION_DESCRIPTORS, actionDestination, actionKind, applyLabelActions, IRREVERSIBLE, matches, unpackAction, usesAi, type Action, type AutomationState, type FunctionManifest, type MailFacts, type Rule, type RuleKind, type RuleScope } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { assertSpendAllowed } from "../budget.ts";
 import { r2Get, type Svc } from "../db.ts";
@@ -135,10 +135,7 @@ export async function plan(svc: Svc, rules: RuleRow[], m: MessageCtx, opts: { ru
     }
     out.push(p);
     if (live && p.matched) {
-      for (const a of p.actions) {
-        if ("label" in a && !facts.labels.includes(a.label)) facts.labels.push(a.label);
-        if ("remove_label" in a) facts.labels = facts.labels.filter((l) => l !== a.remove_label);
-      }
+      facts.labels = applyLabelActions(facts.labels, p.actions);
       if (p.stop) break;
     }
   }

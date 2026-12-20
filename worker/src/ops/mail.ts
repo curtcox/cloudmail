@@ -6,6 +6,7 @@ import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
 import { ApiError } from "../errors.ts";
 import { HTML_CSP, proxyUrl, sanitizeHtml } from "../mail/html.ts";
+import { routesToMailbox } from "../pipeline/addresses.ts";
 import { compileQuery } from "../mail/search.ts";
 import { ensureLabel, loadBody } from "../mail/store.ts";
 import { notify } from "../durable/hub.ts";
@@ -93,6 +94,33 @@ export async function applyModify(ctx: OpCtx, rows: Pick<MessageRow, "id" | "mai
   return { modified: rows.length };
 }
 
+export function cursorWhere(timeCol: string, idCol: string, cursor: string | undefined, kw: "AND" | "HAVING" = "AND"): { sql: string; params: (string | number)[] } {
+  const cur = decodeCursor(cursor);
+  return cur ? { sql: `${kw} (${timeCol} < ? OR (${timeCol} = ? AND ${idCol} < ?))`, params: [cur[0], cur[0], cur[1]] } : { sql: "", params: [] };
+}
+
+export function paginate<T>(rows: T[], limit: number, cursorOf: (last: T) => [number, string]): { page: T[]; next_cursor: string | null } {
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return { page, next_cursor: rows.length > limit && last ? encodeCursor(...cursorOf(last)) : null };
+}
+
+type SearchInput = { q?: string; mailbox?: string; cursor?: string; limit?: number };
+
+async function prepareSearch(ctx: OpCtx, input: SearchInput) {
+  const mbs = input.mailbox ? [await requireMailbox(ctx, input.mailbox, "mail:read")] : await mailboxesFor(ctx, "mail:read");
+  const c = compileQuery(input.q ?? "", mbs.map((m) => m.id), ctx.now);
+  const limit = input.limit ?? PAGE;
+  return { c, limit };
+}
+
+async function requireLabel(ctx: OpCtx, id: string) {
+  const l = await ctx.db.first<{ mailbox_id: string }>("SELECT mailbox_id FROM labels WHERE id = ?", id);
+  if (!l) throw new ApiError("not_found", "no such label");
+  await requireMailbox(ctx, l.mailbox_id, "mail:organize");
+  return l;
+}
+
 export const mailHandlers: Handlers = {
   async whoami(ctx) {
     const p = ctx.principal;
@@ -114,21 +142,19 @@ export const mailHandlers: Handlers = {
     return {
       mailboxes: mbs.map((m) => {
         const c = counts.find((x) => x.mailbox_id === m.id);
-        const addresses = addrs.filter((a) => parseJson<{ type: string; target: string }[]>(a.routes, []).some((r) => r.type === "mailbox" && r.target === m.id)).map((a) => ({ address: a.address, display_name: a.display_name, send_allowed: !!a.send_allowed }));
+        const addresses = addrs.filter((a) => routesToMailbox(a.routes, m.id)).map((a) => ({ address: a.address, display_name: a.display_name, send_allowed: !!a.send_allowed }));
         return { id: m.id, name: m.name, unread: c?.unread ?? 0, inbox: c?.inbox ?? 0, addresses };
       }),
     };
   },
 
-  async list_threads(ctx, input: { q?: string; mailbox?: string; cursor?: string; limit?: number }) {
-    const mbs = input.mailbox ? [await requireMailbox(ctx, input.mailbox, "mail:read")] : await mailboxesFor(ctx, "mail:read");
-    const c = compileQuery(input.q ?? "", mbs.map((m) => m.id), ctx.now);
-    const limit = input.limit ?? PAGE;
-    const cur = decodeCursor(input.cursor);
+  async list_threads(ctx, input: SearchInput) {
+    const { c, limit } = await prepareSearch(ctx, input);
+    const cw = cursorWhere("MAX(m.received_at)", "m.thread_id", input.cursor, "HAVING");
     const rows = await ctx.db.all<{ thread_id: string; last: number }>(
-      `SELECT m.thread_id, MAX(m.received_at) AS last FROM messages m WHERE ${c.where} GROUP BY m.thread_id ${cur ? "HAVING (MAX(m.received_at) < ? OR (MAX(m.received_at) = ? AND m.thread_id < ?))" : ""} ORDER BY last DESC, m.thread_id DESC LIMIT ?`,
-      ...c.params, ...(cur ? [cur[0], cur[0], cur[1]] : []), limit + 1);
-    const page = rows.slice(0, limit);
+      `SELECT m.thread_id, MAX(m.received_at) AS last FROM messages m WHERE ${c.where} GROUP BY m.thread_id ${cw.sql} ORDER BY last DESC, m.thread_id DESC LIMIT ?`,
+      ...c.params, ...cw.params, limit + 1);
+    const { page, next_cursor } = paginate(rows, limit, (r) => [r.last, r.thread_id]);
     const ids = page.map((r) => r.thread_id);
     let threads: unknown[] = [];
     if (ids.length) {
@@ -152,20 +178,16 @@ export const mailHandlers: Handlers = {
         };
       });
     }
-    const last = page[page.length - 1];
-    return { threads, next_cursor: rows.length > limit && last ? encodeCursor(last.last, last.thread_id) : null, warnings: c.warnings };
+    return { threads, next_cursor, warnings: c.warnings };
   },
 
-  async search_messages(ctx, input: { q?: string; mailbox?: string; cursor?: string; limit?: number }) {
-    const mbs = input.mailbox ? [await requireMailbox(ctx, input.mailbox, "mail:read")] : await mailboxesFor(ctx, "mail:read");
-    const c = compileQuery(input.q ?? "", mbs.map((m) => m.id), ctx.now);
-    const limit = input.limit ?? PAGE;
-    const cur = decodeCursor(input.cursor);
-    const rows = await ctx.db.all<MessageRow>(`SELECT m.* FROM messages m WHERE ${c.where} ${cur ? "AND (m.received_at < ? OR (m.received_at = ? AND m.id < ?))" : ""} ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, ...c.params, ...(cur ? [cur[0], cur[0], cur[1]] : []), limit + 1);
-    const page = rows.slice(0, limit);
+  async search_messages(ctx, input: SearchInput) {
+    const { c, limit } = await prepareSearch(ctx, input);
+    const cw = cursorWhere("m.received_at", "m.id", input.cursor);
+    const rows = await ctx.db.all<MessageRow>(`SELECT m.* FROM messages m WHERE ${c.where} ${cw.sql} ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, ...c.params, ...cw.params, limit + 1);
+    const { page, next_cursor } = paginate(rows, limit, (m) => [m.received_at, m.id]);
     const labels = await labelsByMessage(ctx, page.map((m) => m.id));
-    const last = page[page.length - 1];
-    return { messages: page.map((m) => messageSummary(m, labels.get(m.id) ?? [])), next_cursor: rows.length > limit && last ? encodeCursor(last.received_at, last.id) : null, warnings: c.warnings };
+    return { messages: page.map((m) => messageSummary(m, labels.get(m.id) ?? [])), next_cursor, warnings: c.warnings };
   },
 
   async get_thread(ctx, input: { id: string }) {
@@ -255,18 +277,14 @@ export const mailHandlers: Handlers = {
   },
 
   async update_label(ctx, input: { id: string; name?: string; color?: string }) {
-    const l = await ctx.db.first<{ mailbox_id: string }>("SELECT mailbox_id FROM labels WHERE id = ?", input.id);
-    if (!l) throw new ApiError("not_found", "no such label");
-    await requireMailbox(ctx, l.mailbox_id, "mail:organize");
+    await requireLabel(ctx, input.id);
     if (input.name !== undefined) await ctx.db.run("UPDATE labels SET name = ? WHERE id = ?", input.name.trim(), input.id);
     if (input.color !== undefined) await ctx.db.run("UPDATE labels SET color = ? WHERE id = ?", input.color, input.id);
     return { ok: true };
   },
 
   async delete_label(ctx, input: { id: string }) {
-    const l = await ctx.db.first<{ mailbox_id: string }>("SELECT mailbox_id FROM labels WHERE id = ?", input.id);
-    if (!l) throw new ApiError("not_found", "no such label");
-    await requireMailbox(ctx, l.mailbox_id, "mail:organize");
+    await requireLabel(ctx, input.id);
     await ctx.db.batch([["DELETE FROM message_labels WHERE label_id = ?", [input.id]], ["DELETE FROM labels WHERE id = ?", [input.id]]]);
     return { ok: true };
   },

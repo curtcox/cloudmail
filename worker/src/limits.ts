@@ -1,9 +1,10 @@
 // Throttles at five levels (PLAN §8) with defaults an admin can override (set_limit).
+import type { LimitDirection, LimitLevel } from "@cloudmail/spec";
 import type { Svc } from "./db.ts";
 import type { LimiterDO, TakeResult } from "./durable/limiter.ts";
 
-export type Direction = "outbound" | "inbound";
-export type Level = "global" | "domain" | "address" | "user" | "credential" | "sender";
+export type Direction = LimitDirection;
+export type Level = LimitLevel | "sender";
 
 export const DEFAULT_LIMITS: Record<Direction, Partial<Record<Level, { per_minute: number; per_day: number }>>> = {
   outbound: { global: { per_minute: 60, per_day: 2000 }, domain: { per_minute: 60, per_day: 2000 }, address: { per_minute: 30, per_day: 500 }, user: { per_minute: 30, per_day: 500 }, credential: { per_minute: 10, per_day: 200 } },

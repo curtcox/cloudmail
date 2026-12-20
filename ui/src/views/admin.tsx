@@ -1,4 +1,4 @@
-import type { Route } from "@cloudmail/spec";
+import { LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type Route } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
 import { FileLink } from "../link.tsx";
@@ -118,7 +118,7 @@ function People() {
       <table class="grid"><thead><tr><th>Name</th><th>Role</th><th>Mailboxes</th><th>Devices and agents</th><th /></tr></thead><tbody>
         {u.users.map((x: any) => (
           <tr><td><b>{x.name}</b><div class="muted small">{x.dba_account ?? x.local_name ?? ""}</div></td>
-            <td><select value={x.role} onChange={(e) => change(() => call("update_user", { id: x.id, role: (e.target as HTMLSelectElement).value }), "Saved", reload)}>{["owner", "admin", "member"].map((r) => <option>{r}</option>)}</select></td>
+            <td><select value={x.role} onChange={(e) => change(() => call("update_user", { id: x.id, role: (e.target as HTMLSelectElement).value }), "Saved", reload)}>{ROLES.map((r) => <option>{r}</option>)}</select></td>
             <td>{x.mailboxes.map((id: string) => boxes.mailboxes.find((b: any) => b.id === id)?.name ?? id).join(", ")}</td>
             <td>{x.credentials.map((c: any) => <div class="small">{c.name} <span class="muted">({c.kind}, {when(c.last_seen_at)})</span></div>)}</td>
             <td><button class="btn small subtle" onClick={() => { if (confirm(`Remove ${x.name}? Their sessions and agent credentials stop working.`)) void change(() => call("remove_user", { id: x.id }), "Removed", reload); }}>Remove</button></td></tr>
@@ -185,7 +185,7 @@ function Rates() {
         </div>
         <Spark series={r.series} keys={[["inbound", "#2456d6"], ["outbound", "#1f9d6b"], ["rejected", "#d6452f"]]} />
         {r.totals.rejected > 0 && <p class="small">Rejected: {Object.entries(r.totals.rejected_by_reason).filter(([, n]) => n).map(([k, n]) => `${k.replace("_", " ")} ${n}`).join(", ")}</p>}
-        <h3>Busiest by <select value={by} onChange={(e) => setBy((e.target as HTMLSelectElement).value)}>{["domain", "address", "user", "credential", "rule"].map((b) => <option>{b}</option>)}</select></h3>
+        <h3>Busiest by <select value={by} onChange={(e) => setBy((e.target as HTMLSelectElement).value)}>{RATE_DIMENSIONS.map((b) => <option>{b}</option>)}</select></h3>
         <table class="grid"><thead><tr><th>{by}</th><th>In</th><th>Out</th></tr></thead><tbody>{(r.top ?? []).slice(0, 15).map((t: any) => <tr><td>{t.key}</td><td>{num(t.inbound)}</td><td>{num(t.outbound)}</td></tr>)}</tbody></table>
       </div>
       <div class="card">
@@ -195,8 +195,8 @@ function Rates() {
           {[...l.defaults, ...l.overrides].map((x: any) => <tr><td>{x.direction}</td><td>{x.level}</td><td>{x.key === "*" ? <span class="muted">each</span> : x.key}</td><td>{num(x.per_minute)}</td><td>{num(x.per_day)}</td><td class="small muted">{x.usage ? `${x.usage.minute ?? 0}/min, ${x.usage.day ?? 0}/day` : x.source ?? ""}</td></tr>)}
         </tbody></table>
         <form class="inline" onSubmit={setLimit}>
-          <select value={dir} onChange={(e) => setDir((e.target as HTMLSelectElement).value)}><option>outbound</option><option>inbound</option></select>
-          <select value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value)}>{["global", "domain", "address", "user", "credential"].map((x) => <option>{x}</option>)}</select>
+          <select value={dir} onChange={(e) => setDir((e.target as HTMLSelectElement).value)}>{LIMIT_DIRECTIONS.map((d) => <option>{d}</option>)}</select>
+          <select value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value)}>{LIMIT_LEVELS.map((x) => <option>{x}</option>)}</select>
           {level !== "global" && <input value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} placeholder={level === "domain" ? "example.com" : level === "address" ? "name@example.com, or * for each" : "id, or * for each"} required />}
           <label class="small">per min <input type="number" min={0} value={pm} onInput={(e) => setPm(+(e.target as HTMLInputElement).value)} /></label>
           <label class="small">per day <input type="number" min={0} value={pd} onInput={(e) => setPd(+(e.target as HTMLInputElement).value)} /></label>

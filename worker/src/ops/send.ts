@@ -9,7 +9,7 @@ import { deleteMessageRows, loadBody } from "../mail/store.ts";
 import { checkSend, enqueueOutbound, normalizeRecipients, queueSend, sendableAddresses, type Compose } from "../send.ts";
 import { getSettings } from "../settings.ts";
 import { bareAddress, newId, parseJson } from "../util.ts";
-import { decodeCursor, encodeCursor } from "./mail.ts";
+import { cursorWhere, paginate } from "./mail.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
 interface DraftFields { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; html?: string; in_reply_to?: string; forward_of?: string; mailbox?: string }
@@ -69,13 +69,12 @@ async function shouldHold(ctx: OpCtx, recipients: string[]): Promise<{ hold: boo
 export const sendHandlers: Handlers = {
   async list_drafts(ctx, input: { mailbox?: string; cursor?: string; limit?: number }) {
     const limit = input.limit ?? 50;
-    const cur = decodeCursor(input.cursor);
+    const cw = cursorWhere("updated_at", "id", input.cursor);
     const mb = input.mailbox ? await requireMailbox(ctx, input.mailbox, "mail:draft") : null;
-    const rows = await ctx.db.all<DraftRow>(`SELECT * FROM drafts WHERE user_id = ? ${mb ? "AND mailbox_id = ?" : ""} ${cur ? "AND (updated_at < ? OR (updated_at = ? AND id < ?))" : ""} ORDER BY updated_at DESC, id DESC LIMIT ?`,
-      ctx.principal.userId, ...(mb ? [mb.id] : []), ...(cur ? [cur[0], cur[0], cur[1]] : []), limit + 1);
-    const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
-    return { drafts: page.map(draftOut), next_cursor: rows.length > limit && last ? encodeCursor(last.updated_at, last.id) : null };
+    const rows = await ctx.db.all<DraftRow>(`SELECT * FROM drafts WHERE user_id = ? ${mb ? "AND mailbox_id = ?" : ""} ${cw.sql} ORDER BY updated_at DESC, id DESC LIMIT ?`,
+      ctx.principal.userId, ...(mb ? [mb.id] : []), ...cw.params, limit + 1);
+    const { page, next_cursor } = paginate(rows, limit, (d) => [d.updated_at, d.id]);
+    return { drafts: page.map(draftOut), next_cursor };
   },
 
   async get_draft(ctx, input: { id: string }) {
@@ -127,13 +126,12 @@ export const sendHandlers: Handlers = {
 
   async list_outbox(ctx, input: { status?: OutboxStatus; cursor?: string; limit?: number }) {
     const limit = input.limit ?? 50;
-    const cur = decodeCursor(input.cursor);
+    const cw = cursorWhere("o.created_at", "o.id", input.cursor);
     const rows = await ctx.db.all<{ id: string; message_id: string; mailbox_id: string; from_addr: string; recipients_json: string; status: OutboxStatus; origin: string; send_after: number; attempts: number; last_error: string | null; created_at: number; updated_at: number; subject: string }>(
-      `SELECT o.*, m.subject FROM outbox o LEFT JOIN messages m ON m.id = o.message_id WHERE o.user_id = ? ${input.status ? "AND o.status = ?" : ""} ${cur ? "AND (o.created_at < ? OR (o.created_at = ? AND o.id < ?))" : ""} ORDER BY o.created_at DESC, o.id DESC LIMIT ?`,
-      ctx.principal.userId, ...(input.status ? [input.status] : []), ...(cur ? [cur[0], cur[0], cur[1]] : []), limit + 1);
-    const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
-    return { outbox: page.map((o) => ({ id: o.id, message_id: o.message_id, mailbox_id: o.mailbox_id, from: o.from_addr, to: parseJson<string[]>(o.recipients_json, []), subject: o.subject, status: o.status, origin: o.origin, send_after: o.send_after, attempts: o.attempts, last_error: o.last_error, created_at: o.created_at })), next_cursor: rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null };
+      `SELECT o.*, m.subject FROM outbox o LEFT JOIN messages m ON m.id = o.message_id WHERE o.user_id = ? ${input.status ? "AND o.status = ?" : ""} ${cw.sql} ORDER BY o.created_at DESC, o.id DESC LIMIT ?`,
+      ctx.principal.userId, ...(input.status ? [input.status] : []), ...cw.params, limit + 1);
+    const { page, next_cursor } = paginate(rows, limit, (o) => [o.created_at, o.id]);
+    return { outbox: page.map((o) => ({ id: o.id, message_id: o.message_id, mailbox_id: o.mailbox_id, from: o.from_addr, to: parseJson<string[]>(o.recipients_json, []), subject: o.subject, status: o.status, origin: o.origin, send_after: o.send_after, attempts: o.attempts, last_error: o.last_error, created_at: o.created_at })), next_cursor };
   },
 
   async cancel_send(ctx, input: { id: string }) {

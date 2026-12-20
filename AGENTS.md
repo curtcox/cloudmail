@@ -37,7 +37,8 @@ pnpm install
 pnpm typecheck
 pnpm test          # spec vectors, CLI, UI and worker tests (Miniflare, no Cloudflare account needed)
 pnpm dev           # build the UI, then wrangler dev on http://localhost:8787 (local mode)
-pnpm check         # cost-model drift + typecheck + tests, as CI runs them
+pnpm check         # cost-model drift + architecture checks + typecheck + tests, as CI runs them
+pnpm run check:arch # boundaries + vendor SHA-256 + eslint + closed-set literals + jscpd
 pnpm run build --instance <file> --env <name> --out <dir>   # reproducible release build
 pnpm run deploy --instance <file> --env <name>   # build, migrate, deploy (docs/self-hosting.md)
 spec/scripts/check-package.sh   # pack @cloudmail/spec, install it in an empty project, typecheck
@@ -56,6 +57,13 @@ and read what would have been sent at `/dev/outbox`.
   (PLAN §2.1), kept in their own repository; `worker/wrangler.jsonc` is local mode only, and
   `cli/test/generic.test.ts` fails on other hosts or ids outside examples and tests. What one operator needs goes in as a general
   option that any operator could use.
+- **One source for closed sets.** Shared vocabularies (scopes, roles, action kinds, route types,
+  outbox/approval statuses, rule scopes/kinds/states, filter actions/matches, limit levels/directions,
+  rate dimensions, mirror sources, webhook events) live in `@cloudmail/spec`. Checked by
+  `pnpm run check:dup` (`scripts/check-closed-sets.ts` forbids repeating them as inline arrays or
+  unions outside `spec/`, and `jscpd` forbids copy-paste clones at 45+ tokens), `pnpm run lint`
+  (`@typescript-eslint/switch-exhaustiveness-check`), and `worker/test/schema-enums.test.ts`
+  (compares migrated SQL `CHECK (... IN (...))` constraints against `spec`).
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
   in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
   for something an agent could use.
@@ -66,7 +74,10 @@ and read what would have been sent at `/dev/outbox`.
 - **Effects go through intents.** Rules and functions return intents; the host checks policy,
   manifests and throttles before applying them. Irreversible kinds need confirmed destinations.
 - **Meter what costs money.** D1 rows are metered automatically by `Db`; add `svc.meter.add(...)`
-  for R2, queues, Durable Objects, AI and sends, with product keys from `costs.yaml`.
+  for R2, queues, Durable Objects, AI and sends, with product keys from `costs.yaml`. Worker
+  entry points go through `withSvc()` in `worker/src/db.ts` (checked by `pnpm run lint`, which
+  forbids metering `workers.requests` directly outside `worker/src/db.ts`). Environment checks
+  use `isLocal`/`isTest`/`isProduction` from `worker/src/env.ts` (also checked by `pnpm run lint`).
 - **Vendored code** in `worker/src/vendor/devicebasedauth` is unmodified; see its README.
   Checked by `pnpm run check:boundaries` (`.dependency-cruiser.cjs` enforces vendor isolation and
   package import directions; `scripts/check-vendor.ts` verifies `SHA256SUMS`).

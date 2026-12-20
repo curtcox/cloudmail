@@ -5,6 +5,10 @@ import { parseJson } from "../util.ts";
 export type { Route, RouteType } from "@cloudmail/spec";
 export interface AddressRow { id: string; domain_id: string; address: string; routes: string; send_allowed: number; display_name: string; signature: string; enabled: number }
 
+/** True when an address's stored routes JSON delivers to `mailboxId`. */
+export const routesToMailbox = (routesJson: string, mailboxId: string): boolean =>
+  parseJson<Route[]>(routesJson, []).some((r) => r.type === "mailbox" && r.target === mailboxId);
+
 /** The address that receives mail for `rcpt`: exact, then without +tag, then the domain's catch-all. */
 export async function resolveAddress(svc: Svc, rcpt: string): Promise<(AddressRow & { routeList: Route[] }) | null> {
   const r = rcpt.trim().toLowerCase();

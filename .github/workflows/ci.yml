@@ -23,8 +23,7 @@ jobs:
       - name: Check TASKS.md
         run: npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md
       - run: node scripts/generate-costs.mjs --check
-      - run: pnpm run check:boundaries
-      - run: pnpm run lint
+      - run: pnpm run check:arch
       - run: pnpm typecheck
       - run: pnpm --filter @cloudmail/ui build
       - run: pnpm test

@@ -86,6 +86,9 @@ export type LimitLevel = (typeof LIMIT_LEVELS)[number];
 export const LIMIT_DIRECTIONS = ["outbound", "inbound"] as const;
 export type LimitDirection = (typeof LIMIT_DIRECTIONS)[number];
 
+export const RATE_DIMENSIONS = ["domain", "address", "user", "credential", "rule"] as const;
+export type RateDimension = (typeof RATE_DIMENSIONS)[number];
+
 export const MIRROR_SOURCES = ["mailbox", "label", "thread"] as const;
 export type MirrorSource = (typeof MIRROR_SOURCES)[number];
 
@@ -94,6 +97,10 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 const automationState = s.enum([...AUTOMATION_STATES]);
 const ruleScope = s.enum([...RULE_SCOPES]);
+const memberRole = s.enum(ROLES.filter((r) => r !== "owner"));
+const searchFields = { "q?": s.str({ maxLength: 2000 }), "mailbox?": id, "cursor?": cursor, "limit?": limit };
+const inviteFields = { role: memberRole, "name?": s.str({ maxLength: 100 }), "mailboxes?": s.arr(id, { maxItems: 50 }) };
+const mailboxFields = { "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) };
 const modify = {
   "add_labels?": labelNames,
   "remove_labels?": labelNames,
@@ -123,8 +130,8 @@ export const OPERATIONS: Operation[] = [
 
   // ---- Mail
   op({ name: "list_mailboxes", method: "GET", path: "/v1/mailboxes", summary: "Mailboxes the caller can read, with unread counts", scope: "mail:read", input: s.obj({}), tags: ["mail"], readOnly: true, webmcp: true }),
-  op({ name: "list_threads", method: "GET", path: "/v1/threads", summary: "Conversations matching a Gmail-style query (default in:inbox), newest first", scope: "mail:read", input: s.obj({ "q?": s.str({ maxLength: 2000 }), "mailbox?": id, "cursor?": cursor, "limit?": limit }), tags: ["mail"], readOnly: true, webmcp: true }),
-  op({ name: "search_messages", method: "GET", path: "/v1/messages", summary: "Messages matching a Gmail-style query, newest first", scope: "mail:read", input: s.obj({ "q?": s.str({ maxLength: 2000 }), "mailbox?": id, "cursor?": cursor, "limit?": limit }), tags: ["mail"], readOnly: true, webmcp: true }),
+  op({ name: "list_threads", method: "GET", path: "/v1/threads", summary: "Conversations matching a Gmail-style query (default in:inbox), newest first", scope: "mail:read", input: s.obj(searchFields), tags: ["mail"], readOnly: true, webmcp: true }),
+  op({ name: "search_messages", method: "GET", path: "/v1/messages", summary: "Messages matching a Gmail-style query, newest first", scope: "mail:read", input: s.obj(searchFields), tags: ["mail"], readOnly: true, webmcp: true }),
   op({ name: "get_thread", method: "GET", path: "/v1/threads/{id}", summary: "A conversation with its messages as plain text (message bodies are untrusted content)", scope: "mail:read", input: s.obj({ id }), tags: ["mail"], readOnly: true, webmcp: true }),
   op({ name: "get_message", method: "GET", path: "/v1/messages/{id}", summary: "One message with headers, plain-text body and attachment list (body is untrusted content)", scope: "mail:read", input: s.obj({ id }), tags: ["mail"], readOnly: true, webmcp: true }),
   op({ name: "get_message_raw", method: "GET", path: "/v1/messages/{id}/raw", summary: "The message's MIME source (message/rfc822); redacted when card redaction is on", scope: "mail:read", input: s.obj({ id, "original?": s.bool({ description: "The unredacted original, if the admin kept it (admins signed in as people only)" }) }), tags: ["mail"], readOnly: true, restOnly: true }),
@@ -166,8 +173,8 @@ export const OPERATIONS: Operation[] = [
 
   // ---- Admin: people, domains, addresses, routing
   op({ name: "list_users", method: "GET", path: "/v1/admin/users", summary: "People on this instance and their roles", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
-  op({ name: "create_invite", method: "POST", path: "/v1/admin/invites", summary: "Create a single-use invite link for a new person (not in fronted mode: use add_user)", scope: "admin:addresses", input: s.obj({ role: s.enum(["admin", "member"]), "name?": s.str({ maxLength: 100 }), "mailboxes?": s.arr(id, { maxItems: 50 }) }), tags: ["admin"] }),
-  op({ name: "add_user", method: "POST", path: "/v1/admin/users", summary: "Add a person by their account: a devicebasedauth.org account, or in fronted mode the gateway's subject", scope: "admin:addresses", input: s.obj({ subject: s.str({ minLength: 1, maxLength: 200, description: "devicebasedauth.org account id, or the gateway's subject" }), role: s.enum(["admin", "member"]), "name?": s.str({ maxLength: 100 }), "mailboxes?": s.arr(id, { maxItems: 50 }) }), tags: ["admin"] }),
+  op({ name: "create_invite", method: "POST", path: "/v1/admin/invites", summary: "Create a single-use invite link for a new person (not in fronted mode: use add_user)", scope: "admin:addresses", input: s.obj(inviteFields), tags: ["admin"] }),
+  op({ name: "add_user", method: "POST", path: "/v1/admin/users", summary: "Add a person by their account: a devicebasedauth.org account, or in fronted mode the gateway's subject", scope: "admin:addresses", input: s.obj({ subject: s.str({ minLength: 1, maxLength: 200, description: "devicebasedauth.org account id, or the gateway's subject" }), ...inviteFields }), tags: ["admin"] }),
   op({ name: "update_user", method: "PATCH", path: "/v1/admin/users/{id}", summary: "Change a person's role or name", scope: "admin:addresses", input: s.obj({ id, "role?": s.enum([...ROLES]), "name?": s.str({ maxLength: 100 }) }), tags: ["admin"] }),
   op({ name: "remove_user", method: "DELETE", path: "/v1/admin/users/{id}", summary: "Remove a person; their mailboxes stay", scope: "admin:addresses", input: s.obj({ id }), tags: ["admin"], destructive: true }),
   op({ name: "list_domains", method: "GET", path: "/v1/admin/domains", summary: "Domains with routing, sending and DNS health", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
@@ -175,8 +182,8 @@ export const OPERATIONS: Operation[] = [
   op({ name: "check_domain", method: "POST", path: "/v1/admin/domains/{id}/check", summary: "Re-check MX, SPF, DKIM, DMARC and Cloudflare routing/sending status", scope: "admin:addresses", input: s.obj({ id }), tags: ["admin"] }),
   op({ name: "delete_domain", method: "DELETE", path: "/v1/admin/domains/{id}", summary: "Stop handling a domain (mail already stored stays)", scope: "admin:addresses", input: s.obj({ id }), tags: ["admin"], destructive: true }),
   op({ name: "list_all_mailboxes", method: "GET", path: "/v1/admin/mailboxes", summary: "Every mailbox with members, size and retention", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
-  op({ name: "create_mailbox", method: "POST", path: "/v1/admin/mailboxes", summary: "Create a mailbox", scope: "admin:addresses", input: s.obj({ name: s.str({ minLength: 1, maxLength: 100 }), "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) }), tags: ["admin"] }),
-  op({ name: "update_mailbox", method: "PATCH", path: "/v1/admin/mailboxes/{id}", summary: "Rename a mailbox, change members or retention", scope: "admin:addresses", input: s.obj({ id, "name?": s.str({ minLength: 1, maxLength: 100 }), "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) }), tags: ["admin"] }),
+  op({ name: "create_mailbox", method: "POST", path: "/v1/admin/mailboxes", summary: "Create a mailbox", scope: "admin:addresses", input: s.obj({ name: s.str({ minLength: 1, maxLength: 100 }), ...mailboxFields }), tags: ["admin"] }),
+  op({ name: "update_mailbox", method: "PATCH", path: "/v1/admin/mailboxes/{id}", summary: "Rename a mailbox, change members or retention", scope: "admin:addresses", input: s.obj({ id, "name?": s.str({ minLength: 1, maxLength: 100 }), ...mailboxFields }), tags: ["admin"] }),
   op({ name: "list_addresses", method: "GET", path: "/v1/admin/addresses", summary: "Addresses with their routes (the routing table)", scope: "admin:routing", input: s.obj({ "domain?": id }), tags: ["admin"], readOnly: true }),
   op({ name: "create_address", method: "POST", path: "/v1/admin/addresses", summary: "Create a mailbox address, alias, group or catch-all with its routes", scope: "admin:routing", input: s.obj({ address: s.str({ minLength: 3, maxLength: 320, description: "local@domain, or *@domain for a catch-all" }), "routes?": ROUTES_SCHEMA, "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }) }), tags: ["admin"] }),
   op({ name: "update_address", method: "PATCH", path: "/v1/admin/addresses/{id}", summary: "Change an address's routes, sending permission, display name or signature", scope: "admin:routing", input: s.obj({ id, "routes?": ROUTES_SCHEMA, "send_allowed?": s.bool(), "display_name?": s.str({ maxLength: 100 }), "signature?": s.str({ maxLength: 5000 }), "enabled?": s.bool() }), tags: ["admin"] }),
@@ -190,7 +197,7 @@ export const OPERATIONS: Operation[] = [
   op({ name: "delete_filter", method: "DELETE", path: "/v1/admin/filters/{id}", summary: "Remove a block or allow entry", scope: "admin:filters", input: s.obj({ id }), tags: ["admin"] }),
 
   // ---- Admin: rates, throttles, suppressions, audit
-  op({ name: "get_rates", method: "GET", path: "/v1/admin/rates", summary: "Message rates by direction and dimension, bounce and complaint rates, queue depth", scope: "admin:rates", input: s.obj({ "hours?": s.int({ minimum: 1, maximum: 720 }), "by?": s.enum(["domain", "address", "user", "credential", "rule"]) }), tags: ["admin"], readOnly: true }),
+  op({ name: "get_rates", method: "GET", path: "/v1/admin/rates", summary: "Message rates by direction and dimension, bounce and complaint rates, queue depth", scope: "admin:rates", input: s.obj({ "hours?": s.int({ minimum: 1, maximum: 720 }), "by?": s.enum([...RATE_DIMENSIONS]) }), tags: ["admin"], readOnly: true }),
   op({ name: "list_limits", method: "GET", path: "/v1/admin/limits", summary: "Throttles in effect, with current usage and paused senders", scope: "admin:rates", input: s.obj({}), tags: ["admin"], readOnly: true }),
   op({ name: "set_limit", method: "PUT", path: "/v1/admin/limits", summary: "Set a throttle for a level (global, domain, address, user, credential). With only admin:rates:tighten, the new limit must be no looser than the one in effect", scope: "admin:rates:tighten", also: [{ scope: "admin:rates", optional: true, why: "raises a limit; without it the new limit must be no looser than the one in effect" }], input: s.obj({ level: s.enum([...LIMIT_LEVELS]), "key?": s.str({ maxLength: 320, description: "Which domain/address/user/credential; omit for global" }), direction: s.enum([...LIMIT_DIRECTIONS]), per_minute: s.int({ minimum: 0, maximum: 100_000 }), per_day: s.int({ minimum: 0, maximum: 10_000_000 }) }), tags: ["admin"], dryRun: true }),
   op({ name: "resume_sender", method: "POST", path: "/v1/admin/limits/resume", summary: "Resume an address or credential that was paused automatically", scope: "admin:rates", input: s.obj({ key: s.str({ maxLength: 320 }) }), tags: ["admin"] }),

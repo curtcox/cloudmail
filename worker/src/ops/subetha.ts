@@ -1,4 +1,5 @@
 // SubEtha settings and mirrors (PLAN §11).
+import type { MirrorSource } from "@cloudmail/spec";
 import { requireMailbox, requireThread } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -43,7 +44,7 @@ export const subethaHandlers: Handlers = {
     return { mirrors: rows.map((m) => ({ ...m, topic: chatTopic((m as unknown as { workspace: string }).workspace, (m as unknown as { channel: string }).channel) })) };
   },
 
-  async create_mirror(ctx, input: { source: "mailbox" | "label" | "thread"; source_id: string; workspace: string; channel: string; reply_from?: string }) {
+  async create_mirror(ctx, input: { source: MirrorSource; source_id: string; workspace: string; channel: string; reply_from?: string }) {
     if (!WORKSPACE_RE.test(input.workspace)) throw new ApiError("validation_failed", "workspace is a SubEtha workspace handle like @acme");
     if (!CHANNEL_RE.test(input.channel)) throw new ApiError("validation_failed", "channel is a SubEtha channel name: lower case letters, digits, - and _");
     let mailboxId: string;
