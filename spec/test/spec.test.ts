@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import rulesVectors from "../vectors/rules.json" with { type: "json" };
 import searchVectors from "../vectors/search.json" with { type: "json" };
-import { evaluateRules, matches, validateRule, type MailFacts, type Matcher } from "../src/rules.ts";
+import { ACTION_DESCRIPTORS, ACTION_KINDS, actionDestination, ADMIN_ONLY, describeAction, evaluateRules, IRREVERSIBLE, matches, REVERSIBLE, RULE_SCHEMA, unpackAction, validateRule, type MailFacts, type Matcher } from "../src/rules.ts";
 import { parseAge, parseDate, parseQuery, parseSize, formatQuery } from "../src/search.ts";
 import { OPERATIONS, openApi, pathMatcher, scopesFor } from "../src/operations.ts";
 import scopeVectors from "../vectors/scopes.json" with { type: "json" };
@@ -37,6 +37,22 @@ describe("rule vectors", () => {
     ], facts);
     expect(out.map((o) => [o.id, o.outcome.matched, o.outcome.stop])).toEqual([["a", true, false], ["b", true, true]]);
     expect(out[1]!.outcome.actions).toEqual([{ archive: true }]);
+  });
+  it("derives action sets, schema, destinations and descriptions from ACTION_DESCRIPTORS", () => {
+    expect(Object.keys(ACTION_DESCRIPTORS).sort()).toEqual([...ACTION_KINDS].sort());
+    expect(Object.keys(RULE_SCHEMA.$defs.action.properties).sort()).toEqual([...ACTION_KINDS].sort());
+    expect([...REVERSIBLE].sort()).toEqual(["archive", "deliver", "label", "mark_read", "remove_label", "star", "stop", "trash"]);
+    expect([...IRREVERSIBLE].sort()).toEqual(["drop", "forward", "reply", "subetha.publish", "webhook"]);
+    expect([...ADMIN_ONLY]).toEqual(["drop"]);
+    expect(actionDestination({ forward: "Alice@Example.com" })).toBe("alice@example.com");
+    expect(actionDestination({ webhook: { url: "https://hook.example.com/x" } })).toBe("https://hook.example.com/x");
+    expect(actionDestination({ "subetha.publish": { topic: "alerts" } })).toBe("alerts");
+    expect(actionDestination({ reply: { text: "hi" } })).toBe("reply");
+    expect(actionDestination({ drop: true })).toBe("drop");
+    expect(actionDestination({ archive: true })).toBeNull();
+    expect(describeAction({ label: "news" })).toBe('label it "news"');
+    expect(describeAction({ archive: true })).toBe("archive it (skip the inbox)");
+    expect(unpackAction({ forward: "a@b.test" })).toEqual({ kind: "forward", value: "a@b.test" });
   });
 });
 

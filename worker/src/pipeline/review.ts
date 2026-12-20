@@ -1,6 +1,6 @@
 // Review and dry run (PLAN §7.3): a plain-language explanation, static checks against a fixed risk
 // list, an optional AI review, and a replay of recent mail that shows what would change.
-import { actionKind, IRREVERSIBLE, usesAi, validateRule, type Action, type MailFacts, type Matcher, type Rule, type StrMatch } from "@cloudmail/spec";
+import { ACTION_DESCRIPTORS, actionKind, describeAction, IRREVERSIBLE, usesAi, validateRule, type MailFacts, type Matcher, type Rule, type StrMatch } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { r2Get } from "../db.ts";
 import { loadBody } from "../mail/store.ts";
@@ -49,26 +49,7 @@ export function describeMatcher(m: Matcher): string {
   return "?";
 }
 
-export function describeAction(a: Action): string {
-  const k = actionKind(a);
-  switch (k) {
-    case "label": return `label it ${q((a as { label: string }).label)}`;
-    case "remove_label": return `remove the label ${q((a as { remove_label: string }).remove_label)}`;
-    case "archive": return "archive it (skip the inbox)";
-    case "star": return "star it";
-    case "mark_read": return "mark it read";
-    case "trash": return "move it to trash";
-    case "deliver": return `also deliver it to mailbox ${(a as { deliver: string }).deliver}`;
-    case "forward": return `forward it to ${(a as { forward: string }).forward}`;
-    case "reply": return "send an automatic reply to the sender";
-    case "drop": return "delete it without delivering it";
-    case "webhook": return `send its contents to ${(a as { webhook: { url: string } }).webhook.url}`;
-    case "subetha.publish": return `notify SubEtha topic ${(a as { "subetha.publish": { topic: string } })["subetha.publish"].topic}`;
-    case "call": return `run function ${(a as { call: string }).call}`;
-    case "stop": return "stop processing later rules";
-  }
-  return k;
-}
+export { describeAction };
 
 export function describeRule(r: Rule): string {
   return `When ${describeMatcher(r.match)}: ${r.actions.map(describeAction).join(", ")}.`;
@@ -249,7 +230,7 @@ export async function dryRun(svc: Svc, candidate: RuleRow, mailboxIds: string[],
     if (!mine?.matched) continue;
     out.matched++;
     for (const a of mine.actions) { const k = actionKind(a); out.counts[k] = (out.counts[k] ?? 0) + 1; }
-    const hides = mine.actions.some((a) => ["archive", "trash", "drop", "mark_read"].includes(actionKind(a)));
+    const hides = mine.actions.some((a) => ACTION_DESCRIPTORS[actionKind(a)].hidesFromInbox);
     if (hides) { if (m.starred) out.flags.starred++; if (contacts.has(m.from_addr)) out.flags.known_contacts++; if (m.unread) out.flags.unread++; }
     if (out.samples.length < 10) out.samples.push({ message_id: m.id, from: m.from_addr, subject: m.subject.slice(0, 200), actions: mine.actions.map(describeAction) });
   }

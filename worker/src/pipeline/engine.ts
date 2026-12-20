@@ -1,6 +1,6 @@
 // The rule engine (PLAN §7): evaluate live and shadow rules and functions for one message, check
 // every intent against policy, apply what is allowed, trace everything, and pause rules that misbehave.
-import { actionKind, IRREVERSIBLE, matches, usesAi, type Action, type FunctionManifest, type MailFacts, type Rule } from "@cloudmail/spec";
+import { ACTION_DESCRIPTORS, actionDestination, actionKind, IRREVERSIBLE, matches, unpackAction, usesAi, type Action, type FunctionManifest, type MailFacts, type Rule } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { assertSpendAllowed } from "../budget.ts";
 import { r2Get, type Svc } from "../db.ts";
@@ -106,15 +106,15 @@ export async function plan(svc: Svc, rules: RuleRow[], m: MessageCtx, opts: { ru
       p.matched = matches(r.match, facts);
       if (p.matched) {
         for (const a of r.actions) {
-          const k = actionKind(a);
-          if (k === "stop") { p.stop = true; continue; }
-          if (k === "call") {
-            const target = byId.get((a as { call: string }).call) ?? await svc.db.first<RuleRow>("SELECT * FROM rules WHERE id = ? AND kind = 'function'", (a as { call: string }).call);
-            if (!target || target.kind !== "function") { p.error = `called function ${(a as { call: string }).call} does not exist`; continue; }
+          const act = unpackAction(a);
+          if (act.kind === "stop") { p.stop = true; continue; }
+          if (act.kind === "call") {
+            const target = byId.get(act.value) ?? await svc.db.first<RuleRow>("SELECT * FROM rules WHERE id = ? AND kind = 'function'", act.value);
+            if (!target || target.kind !== "function") { p.error = `called function ${act.value} does not exist`; continue; }
             if (!opts.runFunctions) continue;
             const fr = await invokeFunction(svc, target, ctxM, opts.persist && live);
             if (!fr.ok) { p.error = `${target.name}: ${fr.error}`; p.logs = fr.logs; continue; }
-            p.actions.push(...fr.intents.filter((x) => !["call", "stop"].includes(actionKind(x))));
+            p.actions.push(...fr.intents.filter((x) => { const xk = actionKind(x); return xk !== "call" && xk !== "stop"; }));
             p.logs = fr.logs;
             continue;
           }
@@ -146,14 +146,7 @@ export async function plan(svc: Svc, rules: RuleRow[], m: MessageCtx, opts: { ru
 }
 
 /** The destination an irreversible action reaches, as it must be confirmed. */
-export function destinationOf(a: Action): string | null {
-  if ("forward" in a) return a.forward.toLowerCase();
-  if ("webhook" in a) return a.webhook.url;
-  if ("subetha.publish" in a) return a["subetha.publish"].topic;
-  if ("reply" in a) return "reply";
-  if ("drop" in a) return "drop";
-  return null;
-}
+export const destinationOf = actionDestination;
 
 /** Every destination a rule or function can reach, for review and confirmation. */
 export function destinationsOf(r: RuleRow): string[] {
@@ -227,28 +220,27 @@ async function attachmentsOf(svc: Svc, m: MessageCtx) {
 }
 
 async function applyOne(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx, intentId?: string): Promise<ActionResult> {
-  const k = actionKind(a);
-  const needsMessage = ["label", "remove_label", "archive", "star", "mark_read", "trash", "drop"].includes(k);
-  if (needsMessage && !m.mailboxId) return { action: a, applied: false, reason: `${k} needs a delivered message; route functions can use deliver` };
-  switch (k) {
+  const act = unpackAction(a);
+  if (ACTION_DESCRIPTORS[act.kind].needsMessage && !m.mailboxId) return { action: a, applied: false, reason: `${act.kind} needs a delivered message; route functions can use deliver` };
+  switch (act.kind) {
     case "label": {
-      const lid = await ensureLabel(svc, m.mailboxId!, (a as { label: string }).label);
+      const lid = await ensureLabel(svc, m.mailboxId!, act.value);
       const r = await svc.db.run("INSERT OR IGNORE INTO message_labels (message_id, label_id) VALUES (?, ?)", m.id, lid);
       return { action: a, applied: true, ...(r.meta.changes ? { undo: { remove_label_id: lid } } : {}) };
     }
     case "remove_label": {
-      const l = await svc.db.first<{ id: string }>("SELECT id FROM labels WHERE mailbox_id = ? AND name = ? COLLATE NOCASE", m.mailboxId, (a as { remove_label: string }).remove_label);
+      const l = await svc.db.first<{ id: string }>("SELECT id FROM labels WHERE mailbox_id = ? AND name = ? COLLATE NOCASE", m.mailboxId, act.value);
       if (!l) return { action: a, applied: true };
       const r = await svc.db.run("DELETE FROM message_labels WHERE message_id = ? AND label_id = ?", m.id, l.id);
       return { action: a, applied: true, ...(r.meta.changes ? { undo: { add_label_id: l.id } } : {}) };
     }
     case "archive": case "star": case "mark_read": case "trash": {
-      const [col, val] = ({ archive: ["archived", 1], star: ["starred", 1], mark_read: ["unread", 0], trash: ["trashed", 1] } as const)[k];
+      const [col, val] = ({ archive: ["archived", 1], star: ["starred", 1], mark_read: ["unread", 0], trash: ["trashed", 1] } as const)[act.kind];
       const r = await svc.db.run(`UPDATE messages SET ${col} = ? WHERE id = ? AND ${col} != ?`, val, m.id, val);
       return { action: a, applied: true, ...(r.meta.changes ? { undo: { column: col, value: val ? 0 : 1 } } : {}) };
     }
     case "deliver": {
-      const target = (a as { deliver: string }).deliver;
+      const target = act.value;
       if (target === m.mailboxId) return { action: a, applied: true };
       const ok = await svc.db.first("SELECT 1 FROM mailbox_members mm JOIN mailboxes mb ON mb.id = mm.mailbox_id WHERE mm.mailbox_id = ? AND mm.user_id = ?", target, rule.created_by);
       if (!ok && rule.scope !== "admin") return { action: a, applied: false, reason: `the rule's owner is not a member of mailbox ${target}` };
@@ -267,14 +259,14 @@ async function applyOne(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx, inten
       if (!sender) return { action: a, applied: false, reason: "no address here can send for this mailbox" };
       const f = m.facts;
       const p = m.parsed;
-      const compose = k === "forward"
-        ? { mailboxId: sender.mailboxId, from: sender.address, fromName: sender.display_name, to: [(a as { forward: string }).forward], cc: [], bcc: [],
+      const compose = act.kind === "forward"
+        ? { mailboxId: sender.mailboxId, from: sender.address, fromName: sender.display_name, to: [act.value], cc: [], bcc: [],
             subject: /^fwd?:/i.test(f.subject) ? f.subject : `Fwd: ${f.subject}`,
             text: `---------- Forwarded message ----------\nFrom: ${f.fromName ? `${f.fromName} <${f.from}>` : f.from}\nDate: ${new Date(f.date).toUTCString()}\nSubject: ${f.subject}\nTo: ${f.to.join(", ")}\n\n${p?.text ?? f.text}`,
             attachments: await attachmentsOf(svc, m), headers: { "X-Loop": m.recipient, "Auto-Submitted": "auto-generated" } }
         : { mailboxId: sender.mailboxId, from: sender.address, fromName: sender.display_name, to: [p?.replyTo ? bareAddress(p.replyTo) : f.from], cc: [], bcc: [],
-            subject: (a as { reply: { subject?: string } }).reply.subject ?? (/^re:/i.test(f.subject) ? f.subject : `Re: ${f.subject}`),
-            text: (a as { reply: { text: string } }).reply.text.replaceAll("{{subject}}", f.subject).replaceAll("{{from_name}}", f.fromName || f.from),
+            subject: act.value.subject ?? (/^re:/i.test(f.subject) ? f.subject : `Re: ${f.subject}`),
+            text: act.value.text.replaceAll("{{subject}}", f.subject).replaceAll("{{from_name}}", f.fromName || f.from),
             inReplyTo: m.mailboxId === sender.mailboxId ? { messageIdHdr: p?.messageId ?? null, references: p?.references ?? [], threadId: m.threadId } : null,
             headers: { "X-Loop": m.recipient, "Auto-Submitted": "auto-replied" } };
       try {
@@ -287,16 +279,20 @@ async function applyOne(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx, inten
     }
     case "webhook": {
       const body = JSON.stringify({ type: "rule.matched", rule: { id: rule.id, name: rule.name }, message: { id: m.id, thread_id: m.threadId, mailbox: m.mailboxId, from: m.facts.from, subject: m.facts.subject, date: m.facts.date, text: m.facts.text.slice(0, 10_000) }, untrusted_content: true });
-      await publishEvent(svc, { kind: "webhook", url: (a as { webhook: { url: string } }).webhook.url, body, ruleId: rule.id, intentId });
+      await publishEvent(svc, { kind: "webhook", url: act.value.url, body, ruleId: rule.id, intentId });
       return { action: a, applied: true, intent: "async" };
     }
     case "subetha.publish": {
-      const s = (a as { "subetha.publish": { topic: string; title?: string; priority?: number } })["subetha.publish"];
+      const s = act.value;
       await publishEvent(svc, { kind: "subetha", topic: s.topic, title: s.title ?? (m.facts.subject || "(no subject)"), message: `From ${m.facts.fromName || m.facts.from}: ${m.facts.subject}\n${m.facts.text.slice(0, 500)}`, priority: s.priority, click: m.mailboxId ? `${svc.env.PUBLIC_URL.replace(/\/$/, "")}/#/m/${m.mailboxId}/t/${m.threadId}` : undefined, intentId });
       return { action: a, applied: true, intent: "async" };
     }
-    default:
-      return { action: a, applied: false, reason: `unknown action ${k}` };
+    case "call": case "stop":
+      return { action: a, applied: false, reason: `${act.kind} is handled during planning` };
+    default: {
+      const _exhaustive: never = act;
+      return { action: a, applied: false, reason: `unknown action ${String((_exhaustive as { kind: string }).kind)}` };
+    }
   }
 }
 

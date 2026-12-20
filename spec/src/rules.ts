@@ -58,21 +58,32 @@ export type Matcher =
   | { ai: { category: StrMatch } }
   | { always: true };
 
-export type Action =
-  | { label: string }
-  | { remove_label: string }
-  | { archive: true }
-  | { star: true }
-  | { mark_read: true }
-  | { trash: true }
-  | { deliver: string }
-  | { forward: string }
-  | { reply: { text: string; subject?: string } }
-  | { drop: true }
-  | { webhook: { url: string } }
-  | { "subetha.publish": { topic: string; title?: string; priority?: number } }
-  | { call: string }
-  | { stop: true };
+export interface ActionPayloads {
+  label: string;
+  remove_label: string;
+  archive: true;
+  star: true;
+  mark_read: true;
+  trash: true;
+  deliver: string;
+  forward: string;
+  reply: { text: string; subject?: string };
+  drop: true;
+  webhook: { url: string };
+  "subetha.publish": { topic: string; title?: string; priority?: number };
+  call: string;
+  stop: true;
+}
+
+export const ACTION_KINDS = ["label", "remove_label", "archive", "star", "mark_read", "trash", "deliver", "forward", "reply", "drop", "webhook", "subetha.publish", "call", "stop"] as const;
+export type ActionKind = (typeof ACTION_KINDS)[number];
+
+/** One single-key action object, derived from ActionPayloads. */
+export type ActionOf<K extends ActionKind> = { [P in K]: ActionPayloads[K] };
+export type Action = { [K in ActionKind]: ActionOf<K> }[ActionKind];
+
+/** Discriminated form of Action for exhaustive switches without casts. */
+export type ActionEntry = { [K in ActionKind]: { kind: K; value: ActionPayloads[K] } }[ActionKind];
 
 export interface Rule {
   name: string;
@@ -81,28 +92,162 @@ export interface Rule {
   actions: Action[];
 }
 
-export const ACTION_KINDS = ["label", "remove_label", "archive", "star", "mark_read", "trash", "deliver", "forward", "reply", "drop", "webhook", "subetha.publish", "call", "stop"] as const;
-export type ActionKind = (typeof ACTION_KINDS)[number];
+export interface ActionDescriptor<K extends ActionKind = ActionKind> {
+  /** Whether the action stays inside the account (undoable), leaves/loses mail, or delegates (call). */
+  reversibility: "reversible" | "irreversible" | "delegated";
+  /** Only admin-scope rules may use this action. */
+  adminOnly: boolean;
+  /** Requires a delivered message in a mailbox (cannot run in a route function before delivery). */
+  needsMessage: boolean;
+  /** Hides matching mail from the inbox (flagged during review and dry runs). */
+  hidesFromInbox: boolean;
+  validate: (value: unknown, path: string, problem: (path: string, message: string) => void) => void;
+  destination: (value: ActionPayloads[K]) => string | null;
+  describe: (value: ActionPayloads[K]) => string;
+  schema: Record<string, unknown>;
+}
 
-/** Actions whose effect stays inside the account and can be undone from a trace. */
-export const REVERSIBLE: ReadonlySet<ActionKind> = new Set(["label", "remove_label", "archive", "star", "mark_read", "trash", "deliver", "stop"]);
-/** Actions that send data out of the account or lose mail: they need a second confirmation. */
-export const IRREVERSIBLE: ReadonlySet<ActionKind> = new Set(["forward", "reply", "drop", "webhook", "subetha.publish"]);
-/** Actions only admin-scope rules may use. */
-export const ADMIN_ONLY: ReadonlySet<ActionKind> = new Set(["drop"]);
-
-export const actionKind = (a: Action): ActionKind => Object.keys(a)[0] as ActionKind;
-
-const MATCHER_KEYS = ["all", "any", "not", "from", "from_name", "to", "cc", "recipient", "subject", "body", "header", "attachment", "size", "auth", "label", "known_contact", "ai", "always"] as const;
-const STR_KEYS = ["equals", "contains", "starts_with", "ends_with", "regex", "in", "domain", "domain_in"] as const;
-const AUTH_VALUES = ["pass", "fail", "softfail", "neutral", "none", "temperror", "permerror"];
+export const EMAIL_RE = /^[^\s@<>()",;:]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 export const LIMITS = { name: 100, regex: 500, depth: 8, nodes: 200, actions: 20, text: 10_000, list: 200 };
-
-export interface RuleProblem { path: string; message: string }
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
+
+const validateName = (v: unknown, path: string, p: (path: string, message: string) => void) => {
+  if (typeof v !== "string" || !v.trim() || v.length > 200) p(path, "a non-empty name");
+};
+const validateTrue = (v: unknown, path: string, p: (path: string, message: string) => void) => {
+  if (v !== true) p(path, "true");
+};
+const noDest = (): null => null;
+
+/** Single source of truth for every rule action kind. */
+export const ACTION_DESCRIPTORS: { readonly [K in ActionKind]: ActionDescriptor<K> } = {
+  label: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: false,
+    validate: validateName, destination: noDest, describe: (v) => `label it "${v}"`,
+    schema: { type: "string" },
+  },
+  remove_label: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: false,
+    validate: validateName, destination: noDest, describe: (v) => `remove the label "${v}"`,
+    schema: { type: "string" },
+  },
+  archive: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: true,
+    validate: validateTrue, destination: noDest, describe: () => "archive it (skip the inbox)",
+    schema: { const: true },
+  },
+  star: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: false,
+    validate: validateTrue, destination: noDest, describe: () => "star it",
+    schema: { const: true },
+  },
+  mark_read: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: true,
+    validate: validateTrue, destination: noDest, describe: () => "mark it read",
+    schema: { const: true },
+  },
+  trash: {
+    reversibility: "reversible", adminOnly: false, needsMessage: true, hidesFromInbox: true,
+    validate: validateTrue, destination: noDest, describe: () => "move it to trash",
+    schema: { const: true },
+  },
+  deliver: {
+    reversibility: "reversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: validateName, destination: noDest, describe: (v) => `also deliver it to mailbox ${v}`,
+    schema: { type: "string" },
+  },
+  forward: {
+    reversibility: "irreversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: (v, path, p) => { if (typeof v !== "string" || !EMAIL_RE.test(v)) p(path, "an email address"); },
+    destination: (v) => v.toLowerCase(),
+    describe: (v) => `forward it to ${v}`,
+    schema: { type: "string", format: "email" },
+  },
+  reply: {
+    reversibility: "irreversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: (v, path, p) => {
+      if (!isObj(v) || typeof v.text !== "string" || !v.text.trim() || v.text.length > LIMITS.text) p(path, "{ text, subject? }");
+      else if (v.subject !== undefined && (typeof v.subject !== "string" || v.subject.length > 998)) p(`${path}.subject`, "a string");
+    },
+    destination: () => "reply",
+    describe: () => "send an automatic reply to the sender",
+    schema: { type: "object", required: ["text"], properties: { text: { type: "string" }, subject: { type: "string" } } },
+  },
+  drop: {
+    reversibility: "irreversible", adminOnly: true, needsMessage: true, hidesFromInbox: true,
+    validate: validateTrue,
+    destination: () => "drop",
+    describe: () => "delete it without delivering it",
+    schema: { const: true },
+  },
+  webhook: {
+    reversibility: "irreversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: (v, path, p) => {
+      if (!isObj(v) || typeof v.url !== "string" || !/^https:\/\/[^\s/]+/.test(v.url)) p(path, "{ url } with an https URL");
+    },
+    destination: (v) => v.url,
+    describe: (v) => `send its contents to ${v.url}`,
+    schema: { type: "object", required: ["url"], properties: { url: { type: "string", format: "uri" } } },
+  },
+  "subetha.publish": {
+    reversibility: "irreversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: (v, path, p) => {
+      if (!isObj(v) || typeof v.topic !== "string" || !v.topic) p(path, "{ topic, title?, priority? }");
+      else if (v.priority !== undefined && (typeof v.priority !== "number" || v.priority < 1 || v.priority > 5)) p(`${path}.priority`, "1 to 5");
+    },
+    destination: (v) => v.topic,
+    describe: (v) => `notify SubEtha topic ${v.topic}`,
+    schema: { type: "object", required: ["topic"], properties: { topic: { type: "string" }, title: { type: "string" }, priority: { type: "integer", minimum: 1, maximum: 5 } } },
+  },
+  call: {
+    reversibility: "delegated", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: validateName, destination: noDest, describe: (v) => `run function ${v}`,
+    schema: { type: "string" },
+  },
+  stop: {
+    reversibility: "reversible", adminOnly: false, needsMessage: false, hidesFromInbox: false,
+    validate: validateTrue, destination: noDest, describe: () => "stop processing later rules",
+    schema: { const: true },
+  },
+};
+
+/** Actions whose effect stays inside the account and can be undone from a trace. */
+export const REVERSIBLE: ReadonlySet<ActionKind> = new Set(ACTION_KINDS.filter((k) => ACTION_DESCRIPTORS[k].reversibility === "reversible"));
+/** Actions that send data out of the account or lose mail: they need a second confirmation. */
+export const IRREVERSIBLE: ReadonlySet<ActionKind> = new Set(ACTION_KINDS.filter((k) => ACTION_DESCRIPTORS[k].reversibility === "irreversible"));
+/** Actions only admin-scope rules may use. */
+export const ADMIN_ONLY: ReadonlySet<ActionKind> = new Set(ACTION_KINDS.filter((k) => ACTION_DESCRIPTORS[k].adminOnly));
+
+export const actionKind = (a: Action): ActionKind => Object.keys(a)[0] as ActionKind;
+
+/** Unpack an Action into a discriminated { kind, value } entry so switches narrow cleanly. */
+export function unpackAction(a: Action): ActionEntry {
+  const kind = actionKind(a);
+  return { kind, value: (a as Record<string, unknown>)[kind] } as ActionEntry;
+}
+
+/** The destination an action reaches that must be confirmed before going live, or null. */
+export function actionDestination(a: Action): string | null {
+  const kind = actionKind(a);
+  const desc = ACTION_DESCRIPTORS[kind] as ActionDescriptor;
+  return desc.destination((a as Record<string, unknown>)[kind] as never);
+}
+
+/** Plain-language description of one action. */
+export function describeAction(a: Action): string {
+  const kind = actionKind(a);
+  const desc = ACTION_DESCRIPTORS[kind] as ActionDescriptor | undefined;
+  return desc ? desc.describe((a as Record<string, unknown>)[kind] as never) : kind;
+}
+
+const MATCHER_KEYS = ["all", "any", "not", "from", "from_name", "to", "cc", "recipient", "subject", "body", "header", "attachment", "size", "auth", "label", "known_contact", "ai", "always"] as const;
+const STR_KEYS = ["equals", "contains", "starts_with", "ends_with", "regex", "in", "domain", "domain_in"] as const;
+const AUTH_VALUES = ["pass", "fail", "softfail", "neutral", "none", "temperror", "permerror"];
+
+export interface RuleProblem { path: string; message: string }
 
 /** Validate a rule's shape. Returns every problem found; an empty list means the rule is valid. */
 export function validateRule(input: unknown, opts: { admin?: boolean } = {}): RuleProblem[] {
@@ -181,30 +326,12 @@ export function validateRule(input: unknown, opts: { admin?: boolean } = {}): Ru
     const k = Object.keys(a)[0]! as ActionKind;
     const v = a[k];
     if (!ACTION_KINDS.includes(k)) return p(path, `unknown action ${k}; one of ${ACTION_KINDS.join(", ")}`);
-    if (ADMIN_ONLY.has(k) && !opts.admin) p(path, `${k} is only allowed in admin rules`);
-    switch (k) {
-      case "label": case "remove_label": case "deliver": case "call":
-        if (typeof v !== "string" || !v.trim() || v.length > 200) p(path, "a non-empty name"); break;
-      case "forward":
-        if (typeof v !== "string" || !EMAIL_RE.test(v)) p(path, "an email address"); break;
-      case "archive": case "star": case "mark_read": case "trash": case "drop": case "stop":
-        if (v !== true) p(path, "true"); break;
-      case "reply":
-        if (!isObj(v) || typeof v.text !== "string" || !v.text.trim() || v.text.length > LIMITS.text) p(path, "{ text, subject? }");
-        else if (v.subject !== undefined && (typeof v.subject !== "string" || v.subject.length > 998)) p(`${path}.subject`, "a string");
-        break;
-      case "webhook":
-        if (!isObj(v) || typeof v.url !== "string" || !/^https:\/\/[^\s/]+/.test(v.url)) p(path, "{ url } with an https URL"); break;
-      case "subetha.publish":
-        if (!isObj(v) || typeof v.topic !== "string" || !v.topic) p(path, "{ topic, title?, priority? }");
-        else if (v.priority !== undefined && (typeof v.priority !== "number" || v.priority < 1 || v.priority > 5)) p(`${path}.priority`, "1 to 5");
-        break;
-    }
+    const desc = ACTION_DESCRIPTORS[k];
+    if (desc.adminOnly && !opts.admin) p(path, `${k} is only allowed in admin rules`);
+    desc.validate(v, path, p);
   });
   return problems;
 }
-
-export const EMAIL_RE = /^[^\s@<>()",;:]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1).toLowerCase();
 
@@ -333,14 +460,7 @@ export const RULE_SCHEMA = {
     },
     action: {
       type: "object", minProperties: 1, maxProperties: 1, additionalProperties: false,
-      properties: {
-        label: { type: "string" }, remove_label: { type: "string" }, archive: { const: true }, star: { const: true }, mark_read: { const: true },
-        trash: { const: true }, deliver: { type: "string" }, forward: { type: "string", format: "email" },
-        reply: { type: "object", required: ["text"], properties: { text: { type: "string" }, subject: { type: "string" } } },
-        drop: { const: true }, webhook: { type: "object", required: ["url"], properties: { url: { type: "string", format: "uri" } } },
-        "subetha.publish": { type: "object", required: ["topic"], properties: { topic: { type: "string" }, title: { type: "string" }, priority: { type: "integer", minimum: 1, maximum: 5 } } },
-        call: { type: "string" }, stop: { const: true },
-      },
+      properties: Object.fromEntries(ACTION_KINDS.map((k) => [k, ACTION_DESCRIPTORS[k].schema])) as { [K in ActionKind]: Record<string, unknown> },
     },
   },
 } as const;

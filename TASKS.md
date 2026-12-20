@@ -50,8 +50,8 @@ PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
 
 From an architecture review on 2026-12-20. The operation list is declared once and guarded by tests, but several smaller vocabularies are repeated as inline string lists and switches with no guard against drift. Each fix makes spec the one source and derives the types, schemas and predicates from it.
 
-- [ ] Rule actions: one descriptor table per action kind in spec/src/rules.ts ^action-descriptors who:claude needs:ts
-  Today what an action kind is (reversible, needs a delivered message, hides mail from the inbox, its destination, its plain-language description) is worked out separately in worker/src/pipeline/engine.ts (actionDestination, applyOne's needsMessage), worker/src/pipeline/review.ts (describeAction, the "hides" list), spec/src/rules.ts (validation switch) and worker/src/ops/rules.ts (test_function re-lists IRREVERSIBLE inline). Make one table keyed by ACTION_KINDS, derive REVERSIBLE and IRREVERSIBLE from it, and make Action a union TypeScript can narrow so the `(a as { … })` casts go away. Switches over kinds that remain end in an exhaustiveness check.
+- [x] Rule actions: one descriptor table per action kind in spec/src/rules.ts ^action-descriptors who:claude needs:ts done:2026-12-20
+  ACTION_DESCRIPTORS in spec/src/rules.ts owns reversibility, adminOnly, needsMessage, hidesFromInbox, validation, destination, description and JSON Schema per ActionKind; REVERSIBLE, IRREVERSIBLE, ADMIN_ONLY and RULE_SCHEMA derive from it; Action is mutually exclusive and unpackAction() provides cast-free exhaustive switches.
 - [ ] Route types: one ROUTE_TYPES table in spec ^route-types who:claude needs:ts
   The list mailbox, forward, subetha, webhook, function is in worker/src/pipeline/addresses.ts and in two copy-pasted route schemas in spec/src/operations.ts (create_address, update_address). Export ROUTE_TYPES and one route schema from spec; derive the Route type from them.
 - [ ] Outbox statuses and the cancellable rule in spec ^outbox-statuses who:claude needs:ts

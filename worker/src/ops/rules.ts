@@ -1,5 +1,5 @@
 // Rules and functions (PLAN §7): create, review, dry-run, shadow, enable, trace, undo, AI assistance.
-import { actionKind, describeRuleSchemaForPrompt, EMAIL_RE, validateRule, type FunctionManifest, type Rule } from "@cloudmail/spec";
+import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Rule } from "@cloudmail/spec";
 import { requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Put } from "../db.ts";
@@ -55,7 +55,7 @@ async function nextPosition(ctx: OpCtx, scope: string, mailboxId: string | null)
 function checkRule(rule: unknown, admin: boolean): Rule {
   const problems = validateRule(rule, { admin });
   if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path || "rule"}: ${p.message}`).join("; "), { problems });
-  for (const a of (rule as Rule).actions) if (actionKind(a) === "drop" && !admin) throw new ApiError("validation_failed", "drop is only for admin-scope rules");
+  for (const a of (rule as Rule).actions) if (ADMIN_ONLY.has(actionKind(a)) && !admin) throw new ApiError("validation_failed", `${actionKind(a)} is only for admin-scope rules`);
   return rule as Rule;
 }
 
@@ -266,6 +266,6 @@ export const ruleHandlers: Handlers = {
     const hash = await sha256Hex(input.code);
     const r = await runFunction(ctx, hash, input.code, { ...facts, id: m.id, threadId: m.thread_id, mailbox: m.mailbox_id }, { thread: [], store: {}, now: ctx.now });
     if (!r.ok) return { ok: false, error: r.error, logs: r.logs, ms: r.ms };
-    return { ok: true, intents: r.intents, store: r.store ?? null, logs: r.logs, ms: r.ms, irreversible: r.intents.filter((a) => ["forward", "reply", "webhook", "subetha.publish", "drop"].includes(actionKind(a))).map((a) => actionKind(a)), note: "Nothing was applied. Intents that send mail or data out need the destination in the function's manifest and confirmation when it goes live." };
+    return { ok: true, intents: r.intents, store: r.store ?? null, logs: r.logs, ms: r.ms, irreversible: r.intents.filter((a) => IRREVERSIBLE.has(actionKind(a))).map((a) => actionKind(a)), note: "Nothing was applied. Intents that send mail or data out need the destination in the function's manifest and confirmation when it goes live." };
   },
 };
