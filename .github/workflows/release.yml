@@ -31,10 +31,29 @@ jobs:
           [ "${TAG#v}" = "$version" ] || { echo "tag $TAG is not v$version"; exit 1; }
         env:
           TAG: ${{ github.event.release.tag_name }}
-      - run: pnpm --filter @cloudmail/spec test
+      - name: Check TASKS.md
+        run: npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md
+      - name: Run full CI and architecture checks
+        run: pnpm check
+      - run: pnpm --filter @cloudmail/ui build
       - run: spec/scripts/check-package.sh "$RUNNER_TEMP/spec-consumer"
       - name: Attach the tarball
         run: gh release upload "$TAG" build/cloudmail-spec-*.tgz --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Record architecture check tool versions in release notes
+        run: |
+          current="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)"
+          if ! printf '%s\n' "$current" | grep -q '^### Architecture checks$'; then
+            section="$(node --experimental-strip-types --no-warnings scripts/arch-tool-versions.ts --markdown)"
+            if [ -n "$current" ]; then
+              body="$(printf '%s\n\n%s\n' "$current" "$section")"
+            else
+              body="$section"
+            fi
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$body"
+          fi
         env:
           TAG: ${{ github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}

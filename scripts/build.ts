@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, sta
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { REPO_ROOT, options, parseJsonc, renderToDir } from "../cli/src/instance.ts";
+import { archToolVersions } from "./arch-tool-versions.ts";
 
 const run = (cmd: string, args: string[], quiet = false) => {
   if (!quiet) console.log(`$ ${cmd} ${args.join(" ")}`);
@@ -25,8 +26,16 @@ function files(dir: string): string[] {
 }
 
 export interface BuildResult { dir: string; config: string; fronted: boolean }
+export interface BuildOpts { skipChecks?: boolean }
 
-export function build(instance: string, env: string, out: string): BuildResult {
+export function build(instance: string, env: string, out: string, buildOpts: BuildOpts = {}): BuildResult {
+  if (!buildOpts.skipChecks) {
+    try {
+      run("pnpm", ["run", "check:arch"]);
+    } catch {
+      throw new Error("architecture checks failed; fix them before building, or pass --skip-checks to override (the override is recorded in BUILD.json)");
+    }
+  }
   const dir = resolve(out);
   rmSync(dir, { recursive: true, force: true });
   // Render once against the checkout to learn the mode and to bundle from source.
@@ -54,21 +63,26 @@ export function build(instance: string, env: string, out: string): BuildResult {
   const dirty = run("git", ["status", "--porcelain", "--untracked-files=no"], true).trim() !== "";
   const version = (JSON.parse(readFileSync(join(REPO_ROOT, "spec/package.json"), "utf8")) as { version: string }).version;
   const hashes = Object.fromEntries(files(dir).map((f) => [relative(dir, f), createHash("sha256").update(readFileSync(f)).digest("hex")]).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(join(dir, "BUILD.json"), `${JSON.stringify({ version, commit, dirty, environment: env, migrations: readdirSync(join(dir, "migrations")).sort(), files: hashes }, null, 2)}\n`);
+  const arch_checks = buildOpts.skipChecks
+    ? { status: "skipped" as const, override: "--skip-checks" }
+    : { status: "passed" as const, tools: archToolVersions() };
+  writeFileSync(join(dir, "BUILD.json"), `${JSON.stringify({ version, commit, dirty, environment: env, arch_checks, migrations: readdirSync(join(dir, "migrations")).sort(), files: hashes }, null, 2)}\n`);
   return { dir, config, fronted };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2).filter((a) => a !== "--");
   const { opts, rest } = options(argv, ["instance", "env", "out"]);
-  if (!opts.instance && !opts.env && !opts.out && !rest.length) {
+  const skipChecks = rest.includes("--skip-checks");
+  const extra = rest.filter((a) => a !== "--skip-checks");
+  if (!opts.instance && !opts.env && !opts.out && !extra.length) {
     run("pnpm", ["-r", "--if-present", "build"]);
-  } else if (!opts.instance || !opts.env || !opts.out || rest.length) {
-    console.error("usage: pnpm run build --instance <file> --env <name> --out <dir>");
+  } else if (!opts.instance || !opts.env || !opts.out || extra.length) {
+    console.error("usage: pnpm run build --instance <file> --env <name> --out <dir> [--skip-checks]");
     process.exit(2);
   } else {
     try {
-      const r = build(opts.instance, opts.env, opts.out);
+      const r = build(opts.instance, opts.env, opts.out, { skipChecks });
       console.log(`built ${r.dir} (deploy with: pnpm --filter @cloudmail/worker exec wrangler deploy --config ${r.config})`);
     } catch (e) { console.error((e as Error).message); process.exit(1); }
   }
