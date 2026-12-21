@@ -18,6 +18,8 @@ The design is in [PLAN.md](PLAN.md). Check this file with
 - [ ] The cloudmail endpoint type and contract vectors on the SubEtha side ^subetha-endpoint #external
   Changes in curtcox/subetha (PLAN §11).
 - [x] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci done:2026-12-18
+- [ ] Onboard a domain for sending through `add_domain`, or say why it stays in Cloudflare's dashboard ^send-onboarding needs:ts,docs,tests
+  PLAN §8 says the operator's `CF_API_TOKEN` (Email Sending edit) onboards the sending domain, but docs/self-hosting.md sends the operator to the dashboard (*Email* → *Email Sending*) for SPF, DKIM, the bounce MX and DMARC, and for the sending events queue. So the only setup step after deploying that still needs a browser is this one. Either `add_domain` with `configure` onboards sending and sets the events destination to the `<prefix>-send-events` queue, then `check_domain` reports it, or, if Cloudflare's API cannot do it, the docs and PLAN say so and name the exact dashboard page.
 
 ## Phase 9. Instances and gateways
 
