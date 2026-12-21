@@ -116,19 +116,37 @@ To add people, use *Admin → People → Invite*. That makes a single-use link, 
 
 ## 6. Add a domain
 
-In *Admin → Domains & addresses*, add your domain.
+Use an authorized cloudmail credential to register the domain and check its DNS from the terminal:
 
-- **With `CF_API_TOKEN`,** tick *Turn on Email Routing and point the catch-all here*.
-- **Without it,** in the dashboard open the domain → *Email* → *Email Routing*, enable it, then
-  set *Routing rules → Catch-all* to *Send to a Worker* → your `worker` name.
+```bash
+cloudmail add-domain --name example.com --configure
+cloudmail check-domain dm_…     # Use the ID returned by add-domain.
+```
 
-Then onboard the domain for **sending** in the dashboard (*Email* → *Email Sending*). That
-creates SPF, DKIM, a bounce MX on `cf-bounce.<domain>`, and DMARC `p=reject` if you had none.
-Set the sending events destination to the `<prefix>-send-events` queue, so bounces and
-complaints update suppressions and sender reputation.
+`add_domain` and `check_domain` are also available over MCP and REST. In the UI they are under
+*Admin → Domains & addresses*. With `CF_API_TOKEN`, `configure` enables inbound **Email Routing**
+and points the catch-all at this Worker. Without the token, enable Email Routing for the zone in
+the Cloudflare dashboard and set *Routing rules → Catch-all → Send to a Worker* to the instance
+Worker.
 
-Press **Check** on the domain. It reports MX, SPF, DKIM, DMARC and routing problems. Sending
-starts with a low daily quota that Cloudflare raises over time.
+Outbound **Email Sending** has two Cloudflare dashboard steps:
+
+1. Go to *Compute → Email Service → Email Sending → Onboard Domain*. Select the account's domain
+   and review the SPF, DKIM, bounce MX and DMARC records Cloudflare will set. The published
+   [Email Sending API](https://developers.cloudflare.com/api/email-sending/) supports managing
+   sending subdomains. Cloudflare documents initial domain onboarding through the
+   [dashboard](https://developers.cloudflare.com/email-service/configuration/domains/).
+2. Go to *Queues → <prefix>-send-events → Subscriptions → Subscribe to events*. Select
+   *Email Sending*, your sending domain, and the six delivery event types. The published
+   [Create Event Subscription API](https://developers.cloudflare.com/api/queues/subscriptions/methods/create/)
+   does not list Email Sending among its source configurations, so cloudmail does not call
+   a dashboard-only endpoint. [Email Sending event types](https://developers.cloudflare.com/email-service/reference/event-subscriptions/).
+
+Run `check-domain` after DNS propagates. It reports MX, SPF, DKIM and DMARC and checks inbound
+routing when Cloudflare API access is configured. Its outbound result is a DNS check. Confirm the
+subscription in Cloudflare, then send a test message to a verified destination and confirm
+Cloudflare delivered its event to the queue. Sending starts with a low daily quota that Cloudflare
+raises over time.
 
 Add addresses: each one routes to a mailbox, forwards elsewhere, or (through the API) to a
 SubEtha topic, webhook or function. `*@example.com` is the catch-all.

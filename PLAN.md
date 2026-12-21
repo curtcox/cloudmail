@@ -149,6 +149,12 @@ is still labeled **beta**.
 | Functions | **Dynamic Workers (Worker Loader)** run user-supplied code in fresh isolates, with outbound network controlled by the host. |
 | WebMCP | `navigator.modelContext`. In Chrome it is an origin trial from M149 to M156, with shipping planned around M157. The spec is incubating at webmachinelearning.github.io/webmcp. It must stay progressive enhancement. |
 
+Cloudmail's `add_domain --configure` manages inbound Email Routing. Initial Email Sending
+onboarding and the sending-domain queue subscription use Cloudflare's documented dashboard
+steps in [self-hosting §6](docs/self-hosting.md#6-add-a-domain). Cloudflare publishes APIs for
+sending subdomains and for some queue subscription sources. Its public API reference does not
+provide both operations needed for this setup.
+
 ## 4. Architecture
 
 One Cloudflare Worker (TypeScript, Hono), with static assets for the UI. It matches SubEtha's

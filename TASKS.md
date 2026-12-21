@@ -18,8 +18,9 @@ The design is in [PLAN.md](PLAN.md). Check this file with
 - [ ] The cloudmail endpoint type and contract vectors on the SubEtha side ^subetha-endpoint #external
   Changes in curtcox/subetha (PLAN §11).
 - [x] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci done:2026-12-18
-- [/] Onboard a domain for sending through `add_domain`, or say why it stays in Cloudflare's dashboard ^send-onboarding needs:ts,docs,tests who:claude
+- [x] Onboard a domain for sending through `add_domain`, or say why it stays in Cloudflare's dashboard ^send-onboarding needs:ts,docs,tests who:claude done:2026-12-21
   PLAN §8 says the operator's `CF_API_TOKEN` (Email Sending edit) onboards the sending domain, but docs/self-hosting.md sends the operator to the dashboard (*Email* → *Email Sending*) for SPF, DKIM, the bounce MX and DMARC, and for the sending events queue. So the only setup step after deploying that still needs a browser is this one. Either `add_domain` with `configure` onboards sending and sets the events destination to the `<prefix>-send-events` queue, then `check_domain` reports it, or, if Cloudflare's API cannot do it, the docs and PLAN say so and name the exact dashboard page.
+  Documented terminal inbound configuration and DNS checks, and the exact Cloudflare dashboard steps for initial outbound onboarding and queue subscription. The published Email Sending API covers subdomains and the event subscription API does not document the Email Sending source. pnpm check passed.
 
 ## Phase 9. Instances and gateways
 
@@ -85,3 +86,5 @@ The issues above got in because the conventions in AGENTS.md are prose. Find too
   .github/workflows/release.yml now runs `tl check --strict` and full `pnpm check` before building and appends resolved tool versions from scripts/arch-tool-versions.ts to the release notes; scripts/build.ts runs `pnpm run check:arch` before building and records tool versions (or an explicit `--skip-checks` override) in BUILD.json.
 - [x] Fix or baseline every finding the new tools report ^arch-findings who:claude needs:ts after:boundary-check,lint-check,dup-check done:2026-12-20
   Fixed all findings with no baseline file: 2 switch-exhaustiveness gaps (spec/src/schema.ts, ui/src/router.ts), bare fetch in worker/src/auth/dba.ts, 20 inline closed-set repeats across worker/src and ui/src, and all 9 jscpd clones (0.00% duplication).
+- [ ] Handle documented Cloudflare Email Sending event envelopes ^sending-event-envelope needs:ts,tests
+  Cloudflare Queue events put messageId, recipient and bounce details in payload. normalizeSendEvent only reads flat event fields, so documented events do not correlate with the outbox or update suppressions. Support the published envelope and test delivery, bounce and complaint fixtures while retaining the legacy flat shape.
