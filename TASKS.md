@@ -88,3 +88,10 @@ The issues above got in because the conventions in AGENTS.md are prose. Find too
   Fixed all findings with no baseline file: 2 switch-exhaustiveness gaps (spec/src/schema.ts, ui/src/router.ts), bare fetch in worker/src/auth/dba.ts, 20 inline closed-set repeats across worker/src and ui/src, and all 9 jscpd clones (0.00% duplication).
 - [ ] Handle documented Cloudflare Email Sending event envelopes ^sending-event-envelope needs:ts,tests
   Cloudflare Queue events put messageId, recipient and bounce details in payload. normalizeSendEvent only reads flat event fields, so documented events do not correlate with the outbox or update suppressions. Support the published envelope and test delivery, bounce and complaint fixtures while retaining the legacy flat shape.
+
+## Diagnostics
+
+- [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
+- [ ] "Report a problem": send a diagnostic log through SubEtha ^diagnostics needs:tests who:claude after:diag-ready
+  Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
+  Use SubEtha's diagnostics client, with this app's topic in its configuration (none in a fork until its owner sets one), and record this app's own steps and errors. The topic belongs to whoever runs the instance, and reporting is off until they set one. Leave out addresses, subjects, bodies and attachments. Test that reporting works signed out, that planted secrets are removed, and that nothing is sent without agreement. Disclose it where the app says what it sends.
