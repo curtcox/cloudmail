@@ -30,6 +30,15 @@ test("there is no button without a topic", async ({ page, context }) => {
   expect(relay.requests).toEqual([]);
 });
 
+test("the button fits a phone's header, by the same name", async ({ page, context }) => {
+  await setTopic(page, (await reportsRelay(context)).setting);
+  await apiSignIn(page.request);
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto("/");
+  await expect(button(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 test("a signed-out person reads the report, then sends exactly that", async ({ page, context }) => {
   const relay = await reportsRelay(context);
   await setTopic(page, relay.setting);

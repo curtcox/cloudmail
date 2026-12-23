@@ -18,7 +18,7 @@ export async function refreshSidebar() {
 
 /** Shown signed in or not, and only when the operator (or the host page) set where reports go. */
 function ReportButton() {
-  return reporting.value ? <button class="link" type="button" onClick={openReport}>Report a problem</button> : null;
+  return reporting.value ? <button class="link report" type="button" aria-label="Report a problem" title="Report a problem" onClick={openReport}><span class="long">Report a problem</span><span class="short" aria-hidden="true">⚑</span></button> : null;
 }
 
 function SignIn() {
