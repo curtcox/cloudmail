@@ -53,6 +53,20 @@ describe("instance files", () => {
     expect(validateInstance(withEnv({ events: { queue: "q", entrypoint: "X" } })).map((p) => p.path)).toEqual(["environments.production.events.entrypoint"]);
   });
 
+  it("passes the operator's problem report topic to a standalone Worker, and none by default", () => {
+    const problem_reports = { topic: "@example/mail-reports", key: { kty: "EC" as const, crv: "P-256" as const, x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" }, days: 30 };
+    const on = renderWrangler(withEnv({ problem_reports }), "production", base, paths) as Record<string, any>;
+    expect(JSON.parse(on.vars.PROBLEM_REPORTS)).toEqual(problem_reports);
+    // Not from the example or the checked-in local config either: a copy of cloudmail reports to nobody.
+    const off = renderWrangler(example, "production", { ...base, vars: { ...base.vars, PROBLEM_REPORTS: JSON.stringify(problem_reports) } }, paths) as Record<string, any>;
+    expect(off.vars.PROBLEM_REPORTS).toBeUndefined();
+    const paths_ = (i: unknown) => validateInstance(i).map((p) => p.path);
+    const withPrivate = { ...problem_reports, key: { ...problem_reports.key, d: problem_reports.key.x } };
+    expect(paths_(withEnv({ problem_reports: withPrivate }))).toEqual(["environments.production.problem_reports.key.d"]);
+    expect(paths_(withEnv({ vars: { PROBLEM_REPORTS: "{}" } }))).toEqual(["environments.production.vars.PROBLEM_REPORTS"]);
+    expect(paths_(withEnv({ problem_reports, host: undefined, public_url: "https://gateway.example.com/mail", auth: { mode: "fronted", owner: "acct_owner" } }))).toEqual(["environments.production.problem_reports"]);
+  });
+
   it("refuses what would be unsafe or ambiguous", () => {
     const paths_ = (i: unknown) => validateInstance(i).map((p) => p.path);
     expect(paths_(withEnv({ email_provider: "capture" }))).toEqual(["environments.production.email_provider"]);

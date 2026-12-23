@@ -18,7 +18,8 @@ worker/    the Worker: src/app.ts (dispatch), src/auth (DBA, sessions, local mod
            src/durable (HubDO live events, LimiterDO throttles), migrations/ (D1), test/ (Miniflare)
 ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vite into worker/public;
            public/_headers sets the app's CSP. src/embed.tsx is mount() for a gateway's page
-           (build:embed → dist-embed/); every request goes through src/transport.ts
+           (build:embed → dist-embed/); every request goes through src/transport.ts. src/problems.ts is
+           "Report a problem", sent by SubEtha's client in vendor/subetha
 cli/       cloudmail CLI (generated from the operation list), `cloudmail instance render`
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 e2e/       Playwright against wrangler dev (local mode, fresh database on port 8799), including the
@@ -78,9 +79,12 @@ and read what would have been sent at `/dev/outbox`.
   entry points go through `withSvc()` in `worker/src/db.ts` (checked by `pnpm run lint`, which
   forbids metering `workers.requests` directly outside `worker/src/db.ts`). Environment checks
   use `isLocal`/`isTest`/`isProduction` from `worker/src/env.ts` (also checked by `pnpm run lint`).
-- **Vendored code** in `worker/src/vendor/devicebasedauth` is unmodified; see its README.
+- **Vendored code** in `worker/src/vendor/devicebasedauth` and `ui/vendor/subetha` is unmodified; see each README.
   Checked by `pnpm run check:boundaries` (`.dependency-cruiser.cjs` enforces vendor isolation and
   package import directions; `scripts/check-vendor.ts` verifies `SHA256SUMS`).
+- **Problem reports hold no mail** (docs/security.md). Record fixed names and small facts through
+  `ui/src/problems.ts`, never an address, subject, body, label, search, id or raw error message. The
+  topic is the operator's: never add one here, not even as an example that works.
 - **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
   unchecked; private hosts are refused (`isPrivateHost`). Checked by `pnpm run lint`
   (`eslint.config.mjs` forbids bare `fetch` outside `worker/src/providers/http.ts`).

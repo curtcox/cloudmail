@@ -12,6 +12,9 @@ export type Route =
   | { view: "rules"; id: string | null }
   | { view: "admin"; tab: string };
 
+/** The admin views, and what the menu calls them. */
+export const ADMIN_TABS: [string, string][] = [["addresses", "Domains & addresses"], ["users", "People"], ["rates", "Rates & limits"], ["costs", "Costs"], ["filters", "Filters"], ["settings", "Settings"], ["audit", "Audit log"]];
+
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#?\/?/, "").split("/").map(decodeURIComponent);
   const [a, b, c, d] = parts;

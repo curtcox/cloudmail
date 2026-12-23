@@ -112,6 +112,31 @@ mail stored before the setting was turned on is unchanged. The vectors are in
 - **SubEtha deliveries** to cloudmail must carry a valid `X-SubEtha-Signature` within the time
   window. Replays are ignored.
 
+## Problem reports (optional)
+
+If the operator set a topic ([self-hosting.md](self-hosting.md#problem-reports-optional)), the UI
+shows **Report a problem**, signed in or not, and offers a report after the page breaks or the
+service fails. Nothing leaves the page until the person has been shown the exact text and presses
+*Send report*. It is encrypted in the browser to the operator's key and sent to SubEtha, which can't
+read it but sees its size, its time and the sender's network address.
+
+A report holds:
+
+- cloudmail's version, the browser, language and screen size;
+- the views opened (`mail`, `admin/costs`), and whether a conversation or a search was open;
+- the last operations by path template (`GET /v1/messages/:id`), with their status and error code;
+- the kind of each error and its place in cloudmail's code;
+- whatever the person writes in the note. SubEtha's client removes addresses, phone numbers, keys
+  and codes from it; the person sees the result before sending.
+
+It never holds addresses, names, subjects, bodies, attachments or their names, labels, searches,
+ids, cookies, tokens or the page's URL. Error messages are left out unless they are a browser's own
+wording that names only code, because an error can quote what it was reading. Tests plant each of
+these and open the encrypted report (`e2e/tests/problems.spec.ts`).
+
+The UI's policy allows `connect-src https://subetha.us` for this. Mail can't use it: message frames
+run no scripts and carry a stricter policy of their own.
+
 ## Secrets
 
 `CF_API_TOKEN`, `SUBETHA_TOKEN` and `SUBETHA_WEBHOOK_SECRET` are Worker secrets. They never

@@ -12,7 +12,8 @@ functions, costs, SubEtha, hardening (PLAN §13, phases 0 to 8), and from phase 
 instance files and release builds, capture instances, operation scopes, tighten-only limits,
 the event sink, card-number redaction, fronted mode (a `Front` entrypoint for gateways),
 `@cloudmail/spec` as an installable package attached to each release, and the embeddable UI
-(`mount(element, { transport, basePath })`).
+(`mount(element, { transport, basePath })`). "Report a problem" is off until the instance file has
+`problem_reports`, or a gateway's page passes `problemReports` to `mount`.
 
 Gateway contract: 1.0. `/health` and `Front.health()` report it as `contract`.
 

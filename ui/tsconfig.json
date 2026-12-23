@@ -7,5 +7,5 @@
     "types": ["vite/client"],
     "noEmit": true
   },
-  "include": ["src", "test", "embed-demo", "vite.config.ts", "vite.embed.config.ts"]
+  "include": ["src", "test", "embed-demo", "vendor", "vite.config.ts", "vite.embed.config.ts"]
 }

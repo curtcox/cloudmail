@@ -11,6 +11,8 @@ Self-hosted on your own Cloudflare account:
 - admin views for domains, addresses, routing, filters, rates, throttles and an audit log, and for
   Cloudflare costs with a budget;
 - SubEtha interoperation;
+- an optional "Report a problem" button, off until you give it a topic of your own
+  ([what a report holds](docs/security.md#problem-reports-optional));
 - sign-in with devicebasedauth.org, so there are no passwords.
 
 ```bash

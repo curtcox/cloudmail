@@ -23,8 +23,24 @@ export function configure(c: Partial<UiConfig>) {
   config.basePath = config.basePath.replace(/\/+$/, "");
 }
 
-/** Every request the UI makes. */
-export const send: Transport = (path, init) => config.transport(path, init);
+type Answered = (method: string, path: string, response: Response | null, error: unknown) => void;
+let answered: Answered | null = null;
+/** Hear how each request ended: a copy of the response, or null and what was thrown. */
+export function onAnswer(f: Answered | null) { answered = f; }
+
+/** Every request the UI makes to cloudmail. */
+export const send: Transport = async (path, init) => {
+  const method = init?.method ?? "GET";
+  try {
+    const r = await config.transport(path, init);
+    // Only a failure's body is read, for its error code; a copy of a stream would be kept in memory.
+    answered?.(method, path, r.ok ? new Response(null, { status: r.status }) : r.clone(), null);
+    return r;
+  } catch (e) {
+    answered?.(method, path, null, e);
+    throw e;
+  }
+};
 
 /** A response body as a data: URL, which a sandboxed srcdoc frame can show without any request. */
 export async function dataUrl(res: Response): Promise<string> {

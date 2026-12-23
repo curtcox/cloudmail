@@ -121,6 +121,64 @@
             "additionalProperties": false,
             "description": "Optional event sink for audit entries and mailbox events (PLAN §5.1)"
           },
+          "problem_reports": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "pattern": "^@[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?/[A-Za-z0-9_-]{1,64}$",
+                "description": "The operator's own SubEtha topic, from `subetha reports init`"
+              },
+              "key": {
+                "type": "object",
+                "properties": {
+                  "kty": {
+                    "type": "string",
+                    "enum": [
+                      "EC"
+                    ]
+                  },
+                  "crv": {
+                    "type": "string",
+                    "enum": [
+                      "P-256"
+                    ]
+                  },
+                  "x": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+                    "description": "A P-256 coordinate, base64url"
+                  },
+                  "y": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+                    "description": "A P-256 coordinate, base64url"
+                  }
+                },
+                "required": [
+                  "kty",
+                  "crv",
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false,
+                "description": "The topic's public key as a JWK. Never the private one: a `d` field is refused"
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 90,
+                "description": "The topic's retention_days, which people are told"
+              }
+            },
+            "required": [
+              "topic",
+              "key",
+              "days"
+            ],
+            "additionalProperties": false,
+            "description": "Where \"Report a problem\" sends reports. Off when missing"
+          },
           "vars": {
             "type": "object",
             "properties": {},

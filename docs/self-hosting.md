@@ -35,6 +35,7 @@ and replace every value. Each environment (such as `production` and `staging`) n
 | `email_provider` | `cloudflare` (real sending), or `capture` outside production |
 | `ai_provider` | `workers` (Workers AI), `stub` or `none` |
 | `auth` | `{ "mode": "standalone", "owner": "" }`; the owner is filled in at step 5 |
+| `problem_reports` | optional: where "Report a problem" sends reports ([below](#problem-reports-optional)); off when missing |
 | `vars` | optional: other non-secret variables, such as `DBA_ISSUER` or `SUBETHA_URL` |
 
 Prefixes keep several instances or environments apart in one account, and one instance serves
@@ -285,7 +286,7 @@ from the gateway and mount it into an element:
 - **Everything goes through the transport.** That covers operations, message HTML, remote
   images (fetched through it and inlined as `data:` URLs), attachments, raw messages and exports
   (saved as blobs), and live events (Server-Sent Events read with `fetch`). The UI makes no
-  request of its own, so a gateway that authorizes by header works, and there is no sign-in or
+  request of its own (except a problem report, if you turn those on), so a gateway that authorizes by header works, and there is no sign-in or
   sign-out screen.
 - **Routes are paths under `basePath`.** For example, `/mail/m/all/t/<thread>`. Serve your page
   for every path under it, and load the script by an absolute URL so deep links work.
@@ -306,6 +307,12 @@ connect-src 'self';           # wherever the transport sends
 frame-src 'self';
 ```
 
+With `problemReports`, add `https://subetha.us` to `connect-src`, and nothing else:
+
+```
+connect-src 'self' https://subetha.us;
+```
+
 The UI's stylesheet is a `<style>` element in its shadow root. A message is shown in a sandboxed
 `srcdoc` frame (scripts, forms and same-origin are off), and that frame inherits your page's
 policy. So the inline styles of mail need `'unsafe-inline'` in `style-src`, and inlined images
@@ -313,6 +320,55 @@ and fonts need `data:`. The frame adds a stricter policy of its own, which loads
 Nothing needs `'unsafe-eval'`, inline scripts or WebSockets. `ui/embed-demo/` is a working host
 page. Run `pnpm dev` and `pnpm --filter @cloudmail/ui dev`, sign in at
 http://localhost:8787, then open http://localhost:5173/embed-demo/.
+
+## Problem reports (optional)
+
+People using your instance can send you a report when something goes wrong, signed in or not. It is
+off until you name a [SubEtha](https://subetha.us) topic of your own, and the topic is yours: there
+is no default, so a copy of cloudmail never reports to anyone else. What a report holds is in
+[security.md](security.md#problem-reports-optional).
+
+1. Make the topic and its key. The private key stays on your device; keep a copy somewhere safe,
+   because nobody can read the reports without it:
+
+   ```bash
+   subetha reports init @you/mail-reports
+   ```
+
+2. Put the topic, the **public** key it prints and the topic's `retention_days` in the instance file,
+   and deploy:
+
+   ```json
+   "problem_reports": {
+     "topic": "@you/mail-reports",
+     "key": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
+     "days": 30
+   }
+   ```
+
+   All of it is required. `cloudmail instance check` names what is wrong, and refuses a private key
+   (one with `d`). The Worker gets it as the `PROBLEM_REPORTS` variable; if that is missing or wrong,
+   there is no button.
+
+3. Read reports in SubEtha's console, or with `subetha reports list`. SubEtha charges the topic's
+   owner for each report ([its guide](https://github.com/curtcox/subetha/blob/main/docs/problem-reports.md)).
+
+**Behind a gateway**, the instance serves no page, so your page passes the same object to `mount`:
+
+```js
+mount(element, { transport, basePath: "/mail", problemReports: { topic, key, days } });
+```
+
+- Leave `problemReports` out, or give one that isn't valid, and there is no button, no offer and no
+  request: your page's policy needs nothing more.
+- With it, your page's `connect-src` must also allow `https://subetha.us`. The report goes there
+  from the page, encrypted, not through your transport. Without that, sending fails and the person
+  can copy or save the report instead.
+- The dialog and the offer after an error are added to your page's `<body>`, in shadow roots of
+  their own, so they show above the UI. They need no `style-src` or `script-src` beyond the UI's.
+- Only the mail UI's own errors are recorded, not your page's. When a report is sent, your page's
+  `localStorage` keeps a random name for the device (`subetha-reports:<topic>`), for SubEtha's
+  rate limit.
 
 ## Event sink (optional)
 

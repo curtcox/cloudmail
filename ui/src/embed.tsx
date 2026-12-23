@@ -9,10 +9,13 @@
 // The UI renders into a shadow root, so its styles and the host's don't mix. Every request it
 // makes goes through the transport: operations, message HTML and images (inlined as data: URLs),
 // attachments and exports (saved as blobs) and live events (Server-Sent Events read with fetch).
+// The one exception is a problem report, if the host turned them on: it goes to SubEtha, encrypted.
 // There is no sign-in screen; the host signs people in and the transport carries that.
 import { render } from "preact";
+import type { ProblemReports } from "@cloudmail/spec";
 import { CloudmailError } from "./api.ts";
 import { App } from "./app.tsx";
+import { configureReports, startProblemReports } from "./problems.ts";
 import { startRouting } from "./router.ts";
 import { ui } from "./state.ts";
 import css from "./style.css?inline";
@@ -28,6 +31,11 @@ export interface MountOptions {
   basePath?: string;
   /** Offer the operations to an in-page agent through WebMCP. Off unless the host asks. */
   webmcp?: boolean;
+  /**
+   * Show "Report a problem", which sends to this SubEtha topic once the person agrees. Off unless the
+   * host asks; the page's connect-src must then allow https://subetha.us.
+   */
+  problemReports?: ProblemReports;
 }
 
 export interface Mounted { unmount(): void }
@@ -59,6 +67,8 @@ export function mount(element: HTMLElement, opts: MountOptions): Mounted {
   ui.root = shadow;
   ui.host = element;
   const stopRouting = startRouting(shadow, basePath);
+  const stopReports = startProblemReports();
+  configureReports(opts.problemReports);
   const quiet = (e: PromiseRejectionEvent) => { if (e.reason instanceof CloudmailError) e.preventDefault(); };
   addEventListener("unhandledrejection", quiet);
   if (opts.webmcp) registerWebMcp();
@@ -67,6 +77,7 @@ export function mount(element: HTMLElement, opts: MountOptions): Mounted {
     unmount() {
       render(null, container);
       stopRouting();
+      stopReports();
       removeEventListener("unhandledrejection", quiet);
       shadow.replaceChildren();
       if (mounted === m) mounted = null;

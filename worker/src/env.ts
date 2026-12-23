@@ -42,6 +42,8 @@ export interface Env {
   SUBETHA_URL?: string;
   /** Secret: signs SubEtha inbound webhooks (Standard Webhooks, whsec_…). */
   SUBETHA_WEBHOOK_SECRET?: string;
+  /** JSON of the operator's problem report topic, public key and days (spec/src/reports.ts); off when missing or wrong. */
+  PROBLEM_REPORTS?: string;
   /** Optional event sink (PLAN §5.1): a queue, or a service binding with record(batch). */
   EVENTS?: Queue<unknown> | { record(batch: unknown[]): Promise<void> };
   EVENTS_KIND?: "queue" | "service" | string;

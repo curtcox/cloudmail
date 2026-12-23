@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { apiSignIn, ensureInstance, inject, subject } from "./helpers.ts";
+import { reportsRelay } from "./reports-relay.ts";
 
 const bundle = readFileSync(fileURLToPath(new URL("../../ui/dist-embed/cloudmail-ui.js", import.meta.url)), "utf8");
 
@@ -14,20 +15,21 @@ const HOST_PAGE = `<!doctype html>
 <body><div id="mail"></div>
 <script type="module" src="/e2e-assets/host.js"></script></body></html>`;
 
-const HOST_SCRIPT = `import { mount } from "/e2e-assets/cloudmail-ui.js";
+const hostScript = (problemReports?: unknown) => `import { mount } from "/e2e-assets/cloudmail-ui.js";
 window.__paths = [];
 mount(document.getElementById("mail"), {
   basePath: "/e2e-host",
   transport: (path, init) => { window.__paths.push(path); return fetch(path, { ...init, credentials: "same-origin" }); },
+  problemReports: ${JSON.stringify(problemReports) ?? "undefined"},
 });`;
 
 /** The host serves its page for every path under its base path, and its scripts, as a gateway would. */
-async function host(page: Page) {
+async function host(page: Page, { csp = HOST_CSP, problemReports }: { csp?: string; problemReports?: unknown } = {}) {
   const errors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/e2e-host/**", (r) => r.fulfill({ contentType: "text/html", body: HOST_PAGE, headers: { "content-security-policy": HOST_CSP } }));
-  await page.route("**/e2e-assets/host.js", (r) => r.fulfill({ contentType: "text/javascript", body: HOST_SCRIPT }));
+  await page.route("**/e2e-host/**", (r) => r.fulfill({ contentType: "text/html", body: HOST_PAGE, headers: { "content-security-policy": csp } }));
+  await page.route("**/e2e-assets/host.js", (r) => r.fulfill({ contentType: "text/javascript", body: hostScript(problemReports) }));
   await page.route("**/e2e-assets/cloudmail-ui.js", (r) => r.fulfill({ contentType: "text/javascript", body: bundle }));
   return errors;
 }
@@ -78,4 +80,45 @@ test("the embedded UI has no sign-in screen", async ({ page }) => {
   await expect(page.getByText("Mail isn't available here right now.")).toBeVisible();
   await expect(page.getByPlaceholder("alice")).toHaveCount(0);
   expect((await paths(page)).filter((p) => !p.startsWith("/v1/"))).toEqual([]);
+});
+
+const report = (page: Page) => page.getByRole("button", { name: "Report a problem" });
+
+test("a host that sets no topic gets no report button, whatever fails", async ({ page, context }) => {
+  const relay = await reportsRelay(context);
+  const errors = await host(page);
+  await page.goto("/e2e-host/");
+  await expect(page.getByText("Mail isn't available here right now.")).toBeVisible();
+  await expect(report(page)).toHaveCount(0);
+  expect(relay.requests).toEqual([]);
+  expect(errors.filter((e) => /Content Security Policy/.test(e))).toEqual([]);
+});
+
+test("a host that sets a topic needs only one more connect-src for reports", async ({ page, context }) => {
+  const relay = await reportsRelay(context);
+  const errors = await host(page, { csp: HOST_CSP.replace("connect-src 'self'", "connect-src 'self' https://subetha.us"), problemReports: relay.setting });
+  await page.goto("/e2e-host/m/all/q/plantedsearch");
+  // The host page's own errors are not the mail UI's to report.
+  await page.evaluate(() => { setTimeout(() => { throw new Error("Plantedhosterror"); }, 0); });
+  await report(page).click();
+  expect(relay.requests).toEqual([]);
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("dialog").filter({ hasText: "Report sent" })).toBeVisible();
+  expect(relay.reports).toHaveLength(1);
+  expect(relay.reports[0]).not.toMatch(/planted|e2e-host/i);
+  expect(JSON.parse(relay.reports[0]!)).toMatchObject({ page: "/signed-out", errors: [] });
+  expect(errors.filter((e) => /Content Security Policy/.test(e))).toEqual([]);
+});
+
+test("under a host CSP that blocks SubEtha, the person can still copy or save the report", async ({ page, context }) => {
+  const relay = await reportsRelay(context);
+  await host(page, { problemReports: relay.setting });
+  await page.goto("/e2e-host/");
+  await report(page).click();
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "copy or save it instead" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save as a file" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^problem-report-R-.*\.json$/);
+  expect(relay.requests).toEqual([]);
 });

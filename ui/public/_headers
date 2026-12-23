@@ -1,8 +1,9 @@
 # Workers static assets: headers for the app shell and its files.
 # The message frame is an srcdoc iframe, which inherits this policy (and adds its own, stricter one),
 # so inline styles are allowed for mail; scripts only ever come from this origin.
+# subetha.us is where a problem report goes, if the operator set a topic and the person presses Send.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://subetha.us; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()

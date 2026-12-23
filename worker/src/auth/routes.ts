@@ -1,6 +1,6 @@
 // /auth/*: Sign in with devicebasedauth.org (OIDC, PKCE), invites, sign-out, and local sign-in.
 import type { Hono } from "hono";
-import type { Role } from "@cloudmail/spec";
+import { parseProblemReports, type Role } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { withSvc, type Svc } from "../db.ts";
 import { isLocal, type Env } from "../env.ts";
@@ -20,7 +20,7 @@ function page(title: string, body: string, status = 200) {
 }
 
 export function registerAuthRoutes(app: Hono<{ Bindings: Env }>) {
-  app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal(c.env) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org" }));
+  app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal(c.env) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org", problem_reports: parseProblemReports(c.env.PROBLEM_REPORTS) }));
 
   app.get("/auth/signin", (c) =>
     withSvc(c.env, c.executionCtx, async (svc) => {

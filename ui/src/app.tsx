@@ -4,7 +4,8 @@ import { Admin } from "./views/admin.tsx";
 import { Compose } from "./views/compose.tsx";
 import { Mail, Drafts, Outbox } from "./views/mail.tsx";
 import { Approvals, Rules } from "./views/rules.tsx";
-import { go, href, lastList, route } from "./router.ts";
+import { configureReports, openReport, reporting } from "./problems.ts";
+import { ADMIN_TABS, go, href, lastList, route } from "./router.ts";
 import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
 import { config, followEvents, send } from "./transport.ts";
 
@@ -13,6 +14,11 @@ export async function refreshSidebar() {
   mailboxes.value = mb.mailboxes;
   labels.value = lb.labels;
   pendingApprovals.value = ap.approvals.length;
+}
+
+/** Shown signed in or not, and only when the operator (or the host page) set where reports go. */
+function ReportButton() {
+  return reporting.value ? <button class="link" type="button" onClick={openReport}>Report a problem</button> : null;
 }
 
 function SignIn() {
@@ -36,6 +42,7 @@ function SignIn() {
             <button class="btn" type="submit">Sign in</button>
           </form>
         )}
+        {reporting.value && <p class="small"><ReportButton /></p>}
       </div>
     </div>
   );
@@ -78,7 +85,7 @@ function Rail() {
         <li><a class={r.view === "rules" ? "active" : ""} href={href({ view: "rules", id: null })}>Rules &amp; functions</a></li>
       </ul>
       {isAdmin() && (<><h3>Admin</h3><ul>
-        {([["addresses", "Domains & addresses"], ["users", "People"], ["rates", "Rates & limits"], ["costs", "Costs"], ["filters", "Filters"], ["settings", "Settings"], ["audit", "Audit log"]] as [string, string][]).map(([tab, label]) => (
+        {ADMIN_TABS.map(([tab, label]) => (
           <li><a class={r.view === "admin" && r.tab === tab ? "active" : ""} href={href({ view: "admin", tab })}>{label}</a></li>
         ))}
       </ul></>)}
@@ -132,6 +139,8 @@ function onKey(e: KeyboardEvent) {
   // composedPath: inside a shadow root (embedded), e.target is the host element, not the input.
   const t = e.composedPath()[0] as HTMLElement;
   if (!(t instanceof Element) || t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  // The report dialog is outside the UI, and keys pressed in it are its own.
+  if (e.composedPath().some((n) => n instanceof HTMLElement && n.dataset.subethaReport)) return;
   // Embedded, only keys typed inside the mail UI are its shortcuts.
   if (config.embedded && !e.composedPath().includes(ui.host)) return;
   if (pendingG) {
@@ -194,7 +203,7 @@ function NotConnected({ reason }: { reason: string }) {
         <h1><span class="logo" aria-hidden="true" /> cloudmail</h1>
         <p>Mail isn't available here right now.</p>
         <p class="muted small">{reason}</p>
-        <button class="btn" onClick={() => location.reload()}>Try again</button>
+        <button class="btn" onClick={() => location.reload()}>Try again</button> <ReportButton />
       </div>
     </div>
   );
@@ -205,7 +214,11 @@ export function App() {
   const [failure, setFailure] = useState("");
   useEffect(() => {
     (async () => {
-      if (!config.embedded) authConfig.value = await (await send("/auth/config")).json();
+      if (!config.embedded) {
+        const cfg = await (await send("/auth/config")).json();
+        authConfig.value = cfg;
+        configureReports(cfg.problem_reports);
+      }
       try {
         me.value = await call("whoami", {}, { quiet: true });
         await refreshSidebar();
@@ -226,6 +239,7 @@ export function App() {
         <SearchBar />
         <div class="who">
           <button class="link" onClick={() => { showHelp.value = true; }} title="Keyboard shortcuts (?)">?</button>
+          <ReportButton />
           <span title={me.value.role}>{me.value.name}</span>
           {!config.embedded && <button class="link" onClick={async () => { await send("/auth/signout", { method: "POST", headers: { "x-requested-with": "cloudmail" } }); location.reload(); }}>Sign out</button>}
         </div>
