@@ -4,6 +4,7 @@ import { audit } from "./audit.ts";
 import type { Svc } from "./db.ts";
 import { publishEvent } from "./events.ts";
 import { addSuppression } from "./send.ts";
+import { DAY } from "./util.ts";
 
 type EventType = "delivered" | "deferred" | "hard_bounce" | "soft_bounce" | "complaint" | "rejected" | "failed";
 type Json = Record<string, unknown>;
@@ -58,7 +59,7 @@ function eventDetail(e: Json): string {
   return JSON.stringify(e, (key, value: unknown) => (key === "subject" ? undefined : value)).slice(0, 2000);
 }
 
-export const REPUTATION = { minSends: 20, bounceRate: 0.05, complaintRate: 0.003, windowMs: 86_400_000 };
+export const REPUTATION = { minSends: 20, bounceRate: 0.05, complaintRate: 0.003, windowMs: DAY };
 
 export async function handleSendEvent(svc: Svc, event: Json): Promise<void> {
   const e = normalizeSendEvent(event);
@@ -66,8 +67,8 @@ export async function handleSendEvent(svc: Svc, event: Json): Promise<void> {
   const ob = e.providerId ? await svc.db.first<{ id: string; from_addr: string }>("SELECT id, from_addr FROM outbox WHERE provider_id = ?", e.providerId) : null;
   await svc.db.run("INSERT INTO send_events (outbox_id, provider_id, recipient, from_addr, type, detail_json, at) VALUES (?, ?, ?, ?, ?, ?, ?)", ob?.id ?? null, e.providerId, e.recipient, ob?.from_addr ?? "", e.type, eventDetail(event), svc.now);
   // A deferral is still being retried, so it suppresses nothing; the final event decides.
-  if (e.recipient && e.type === "hard_bounce") await addSuppression(svc, e.recipient, "hard_bounce", ob?.from_addr ?? "provider", svc.now + 7 * 86_400_000);
-  if (e.recipient && e.type === "soft_bounce") await addSuppression(svc, e.recipient, "soft_bounce", ob?.from_addr ?? "provider", svc.now + 86_400_000);
+  if (e.recipient && e.type === "hard_bounce") await addSuppression(svc, e.recipient, "hard_bounce", ob?.from_addr ?? "provider", svc.now + 7 * DAY);
+  if (e.recipient && e.type === "soft_bounce") await addSuppression(svc, e.recipient, "soft_bounce", ob?.from_addr ?? "provider", svc.now + DAY);
   if (e.recipient && e.type === "complaint") await addSuppression(svc, e.recipient, "complaint", ob?.from_addr ?? "provider", null);
   if (ob && (e.type === "hard_bounce" || e.type === "complaint")) await checkReputation(svc, ob.from_addr);
 }

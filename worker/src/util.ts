@@ -40,6 +40,10 @@ export function parseJson<T>(s: string | null | undefined, fallback: T): T {
   try { return JSON.parse(s) as T; } catch { return fallback; }
 }
 
+/** Milliseconds, for arithmetic on epoch times. */
+export const HOUR = 3_600_000;
+export const DAY = 24 * HOUR;
+
 export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const monthOf = (ms: number) => new Date(ms).toISOString().slice(0, 7);
 

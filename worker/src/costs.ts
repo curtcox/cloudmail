@@ -1,7 +1,7 @@
 // Modelled cost from meters and costs.yaml (PLAN §9).
 import model from "./costs.generated.json" with { type: "json" };
 import type { Svc } from "./db.ts";
-import { monthOf } from "./util.ts";
+import { DAY, monthOf } from "./util.ts";
 
 export interface ProductCost { meter: string; product: string; description: string; qty: number; included: number; unit_usd: number; modelled_usd: number; projected_qty: number; projected_usd: number; source: string }
 
@@ -21,14 +21,14 @@ export function monthBounds(month: string) {
   const [y, m] = month.split("-").map(Number) as [number, number];
   const start = Date.UTC(y, m - 1, 1);
   const end = Date.UTC(y, m, 1);
-  return { start, end, first: `${month}-01`, last: new Date(end - 86_400_000).toISOString().slice(0, 10), days: Math.round((end - start) / 86_400_000) };
+  return { start, end, first: `${month}-01`, last: new Date(end - DAY).toISOString().slice(0, 10), days: Math.round((end - start) / DAY) };
 }
 
 /** Month-to-date and projected modelled cost per metered product. */
 export async function modelMonth(svc: Svc, month = monthOf(svc.now)) {
   const b = monthBounds(month);
   const rows = await svc.db.all<{ product: string; qty: number }>("SELECT product, SUM(qty) AS qty FROM meters WHERE dim_kind = 'none' AND day >= ? AND day <= ? GROUP BY product", b.first, b.last);
-  const elapsed = Math.min(b.days, Math.max(1 / 24, (Math.min(svc.now, b.end) - b.start) / 86_400_000));
+  const elapsed = Math.min(b.days, Math.max(1 / 24, (Math.min(svc.now, b.end) - b.start) / DAY));
   const products: ProductCost[] = Object.entries(COST_MODEL.products).map(([meter, p]) => {
     const qty = rows.find((r) => r.product === meter)?.qty ?? 0;
     const projected = svc.now >= b.end ? qty : (qty / elapsed) * b.days;

@@ -15,7 +15,7 @@ import { publishEvent } from "./events.ts";
 import { enqueue } from "./queue.ts";
 import { routesToMailbox } from "./pipeline/addresses.ts";
 import { emailProvider } from "./providers/email.ts";
-import { bareAddress, domainOf, newId, parseJson } from "./util.ts";
+import { DAY, bareAddress, domainOf, newId, parseJson } from "./util.ts";
 
 export interface Compose {
   mailboxId: string;
@@ -126,7 +126,7 @@ export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<
   if (opts.hold) {
     approvalId = newId("ap");
     await svc.db.run("INSERT INTO approvals (id, user_id, kind, target_id, summary_json, requested_by, created_at, expires_at) VALUES (?, ?, 'send', ?, ?, ?, ?, ?)",
-      approvalId, opts.userId, outboxId, JSON.stringify({ from: c.from, to: recipients, subject: c.subject, preview: c.text.slice(0, 500), reason: opts.holdReason ?? "agent send" }), opts.credentialId ?? opts.userId, svc.now, svc.now + 3 * 86_400_000);
+      approvalId, opts.userId, outboxId, JSON.stringify({ from: c.from, to: recipients, subject: c.subject, preview: c.text.slice(0, 500), reason: opts.holdReason ?? "agent send" }), opts.credentialId ?? opts.userId, svc.now, svc.now + 3 * DAY);
     await publishEvent(svc, { kind: "event", event: { type: "approval.pending", mailbox: c.mailboxId, approval_id: approvalId, subject: c.subject } });
   } else {
     await enqueue(svc, "OUTBOUND", { kind: "send", outboxId }, opts.undoSeconds);

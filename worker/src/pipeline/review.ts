@@ -6,7 +6,7 @@ import { r2Get } from "../db.ts";
 import { loadBody } from "../mail/store.ts";
 import { parseMessage } from "../mail/parse.ts";
 import { aiEnabled, aiJson, fence } from "../providers/ai.ts";
-import { bareAddress, parseJson } from "../util.ts";
+import { DAY, bareAddress, parseJson } from "../util.ts";
 import { activeRules, destinationsOf, loadCode, manifestOf, plan, ruleOf, type MessageCtx, type RuleRow } from "./engine.ts";
 
 export type RiskCategory = "loss" | "exfiltration" | "loop" | "volume" | "overlap" | "cost" | "error" | "other";
@@ -200,7 +200,7 @@ export interface DryRun {
 
 /** Replay recent inbound mail with the candidate live in its place and report what it would do. */
 export async function dryRun(svc: Svc, candidate: RuleRow, mailboxIds: string[], days: number, limit: number): Promise<DryRun> {
-  const since = svc.now - days * 86_400_000;
+  const since = svc.now - days * DAY;
   const cap = candidate.kind === "function" ? Math.min(limit, 200) : limit;
   const rows = mailboxIds.length ? await svc.db.all<MsgRow>(`SELECT id, mailbox_id, thread_id, from_addr, from_name, to_json, cc_json, recipient, subject, snippet, size, attachments_json, auth_json, received_at, raw_key, parsed_key, starred, unread, archived FROM messages WHERE direction = 'in' AND received_at >= ? AND mailbox_id IN (${mailboxIds.map(() => "?").join(",")}) ORDER BY received_at DESC LIMIT ?`, since, ...mailboxIds, cap + 1) : [];
   const truncated = rows.length > cap;
@@ -234,7 +234,7 @@ export async function dryRun(svc: Svc, candidate: RuleRow, mailboxIds: string[],
     if (hides) { if (m.starred) out.flags.starred++; if (contacts.has(m.from_addr)) out.flags.known_contacts++; if (m.unread) out.flags.unread++; }
     if (out.samples.length < 10) out.samples.push({ message_id: m.id, from: m.from_addr, subject: m.subject.slice(0, 200), actions: mine.actions.map(describeAction) });
   }
-  const spanDays = Math.max(1, Math.min(days, msgs.length ? (svc.now - msgs[msgs.length - 1]!.received_at) / 86_400_000 : days));
+  const spanDays = Math.max(1, Math.min(days, msgs.length ? (svc.now - msgs[msgs.length - 1]!.received_at) / DAY : days));
   out.per_day = Math.round((out.matched / spanDays) * 10) / 10;
   return out;
 }

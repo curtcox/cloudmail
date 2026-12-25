@@ -8,6 +8,7 @@ import { ApiError } from "../errors.ts";
 import { providerFetch } from "../providers/http.ts";
 import { createOidcClient, createSiteAuth, type SiteAuth, type SiteAuthResult } from "../vendor/devicebasedauth/site.js";
 import type { Principal } from "./principal.ts";
+import { HOUR } from "../util.ts";
 
 export const dbaIssuer = (env: Env) => (env.DBA_ISSUER || "https://devicebasedauth.org").replace(/\/$/, "");
 export const audience = (env: Env) => new URL(env.PUBLIC_URL).host;
@@ -87,7 +88,7 @@ function resourceCandidates(r: Extract<SiteAuthResult, { ok: true }>): (string |
 
 async function noteCredential(svc: Svc, r: Extract<SiteAuthResult, { ok: true }>, userId: string, name: string) {
   const row = await svc.db.first<{ last_seen_at: number; user_id: string }>("SELECT last_seen_at, user_id FROM credentials WHERE id = ?", r.credentialId);
-  if (row && row.user_id === userId && svc.now - row.last_seen_at < 3_600_000) return;
+  if (row && row.user_id === userId && svc.now - row.last_seen_at < HOUR) return;
   await svc.db.run("INSERT INTO credentials (id, user_id, device_id, name, kind, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, name = excluded.name, last_seen_at = excluded.last_seen_at",
     r.credentialId, userId, r.deviceId, name, r.kind, svc.now, svc.now);
 }

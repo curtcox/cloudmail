@@ -1,6 +1,6 @@
 // Store a message in a mailbox: thread it, keep the parsed body and attachments in R2, index it.
 import { r2Get, r2Put, type Svc } from "../db.ts";
-import { bareAddress, newId, normalizeSubject, parseJson, sha256Hex } from "../util.ts";
+import { DAY, bareAddress, newId, normalizeSubject, parseJson, sha256Hex } from "../util.ts";
 import { snippetOf, type ParsedMail } from "./parse.ts";
 
 export interface StoredAttachment { filename: string; contentType: string; size: number; key: string; contentId: string | null; inline: boolean }
@@ -29,7 +29,7 @@ export interface StoreInput {
 
 export interface Stored { id: string; threadId: string; seq: number; duplicate: boolean }
 
-const THREAD_WINDOW_MS = 14 * 86_400_000;
+const THREAD_WINDOW_MS = 14 * DAY;
 
 async function findThread(svc: Svc, inp: StoreInput): Promise<string | null> {
   if (inp.threadId) return inp.threadId;

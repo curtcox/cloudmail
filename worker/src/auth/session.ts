@@ -3,12 +3,12 @@ import { SCOPES, type Role, type Scope } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { isLocal } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { newId, randomSecret, safeEqual, sha256Hex } from "../util.ts";
+import { DAY, HOUR, newId, randomSecret, safeEqual, sha256Hex } from "../util.ts";
 import { authenticateDba } from "./dba.ts";
 import { rolePrincipal, type Principal } from "./principal.ts";
 
 export const SESSION_COOKIE = "cm_session";
-export const SESSION_TTL_MS = 30 * 86_400_000;
+export const SESSION_TTL_MS = 30 * DAY;
 
 export async function createSession(svc: Svc, userId: string, label: string): Promise<{ token: string; id: string; expiresAt: number }> {
   const id = newId("ses");
@@ -49,7 +49,7 @@ async function authenticateSession(svc: Svc, req: Request): Promise<Principal | 
   const row = await svc.db.first<{ secret_hash: string; user_id: string; expires_at: number; revoked_at: number | null; last_seen_at: number | null; role: Role; name: string; removed_at: number | null }>(
     "SELECT s.secret_hash, s.user_id, s.expires_at, s.revoked_at, s.last_seen_at, u.role, u.name, u.removed_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?", m[1]!);
   if (!row || row.revoked_at || row.expires_at < svc.now || row.removed_at || !safeEqual(row.secret_hash, await sha256Hex(m[2]!))) throw new ApiError("unauthorized", "session expired or signed out; sign in again");
-  if (!row.last_seen_at || svc.now - row.last_seen_at > 3_600_000) await svc.db.run("UPDATE sessions SET last_seen_at = ? WHERE id = ?", svc.now, m[1]!);
+  if (!row.last_seen_at || svc.now - row.last_seen_at > HOUR) await svc.db.run("UPDATE sessions SET last_seen_at = ? WHERE id = ?", svc.now, m[1]!);
   return rolePrincipal({ userId: row.user_id, role: row.role, name: row.name, kind: "session", credentialId: null, deviceName: null, sessionId: m[1]!, isAgent: false });
 }
 

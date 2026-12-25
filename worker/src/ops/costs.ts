@@ -6,7 +6,7 @@ import type { Svc } from "../db.ts";
 import { ApiError } from "../errors.ts";
 import { cloudflareApi } from "../providers/cloudflare.ts";
 import { getSettings, putSettings } from "../settings.ts";
-import { dayOf, monthOf } from "../util.ts";
+import { DAY, dayOf, monthOf } from "../util.ts";
 import type { Handlers } from "./types.ts";
 
 /** Map Billable Usage product names onto costs.yaml products. */
@@ -41,7 +41,7 @@ export async function snapshotCosts(svc: Svc): Promise<{ billable: number; analy
   for (const [k, e] of byProduct) stmts.push(["INSERT INTO cost_snapshots (day, product, source, qty, cost_usd, detail_json, fetched_at) VALUES (?, ?, 'billable_usage', ?, ?, ?, ?)", [month, k, e.qty, e.cost, JSON.stringify({ lines: e.lines }), svc.now]]);
   let analytics = 0;
   try {
-    const counts = await cf.emailSendingCounts(dayOf(svc.now - 30 * 86_400_000), today);
+    const counts = await cf.emailSendingCounts(dayOf(svc.now - 30 * DAY), today);
     for (const c of counts) {
       stmts.push(["INSERT INTO cost_snapshots (day, product, source, qty, cost_usd, detail_json, fetched_at) VALUES (?, ?, 'graphql', ?, 0, '{}', ?) ON CONFLICT (day, product, source) DO UPDATE SET qty = excluded.qty, fetched_at = excluded.fetched_at", [c.day, `email_sending.${c.status}`, c.count, svc.now]]);
       analytics++;
@@ -73,7 +73,7 @@ export const costHandlers: Handlers = {
     const counts = await ctx.db.all<{ product: string; qty: number }>("SELECT product, SUM(qty) AS qty FROM meters WHERE dim_kind = 'none' AND product IN ('email.inbound', 'email.sends') AND day >= ? AND day <= ? GROUP BY product", b.first, b.last);
     const received = counts.find((c) => c.product === "email.inbound")?.qty ?? 0;
     const sent = counts.find((c) => c.product === "email.sends")?.qty ?? 0;
-    const weekAgo = dayOf(ctx.now - 7 * 86_400_000);
+    const weekAgo = dayOf(ctx.now - 7 * DAY);
     const drivers = await ctx.db.all<{ dim_kind: string; dim_id: string; product: string; qty: number }>("SELECT dim_kind, dim_id, product, SUM(qty) AS qty FROM meters WHERE dim_kind != 'none' AND day >= ? GROUP BY dim_kind, dim_id, product", weekAgo);
     const top = new Map<string, { kind: string; id: string; usd: number; qty: Record<string, number> }>();
     for (const d of drivers) {
@@ -96,7 +96,7 @@ export const costHandlers: Handlers = {
   },
 
   async get_usage(ctx, input: { days?: number; by: string }) {
-    const since = dayOf(ctx.now - (input.days ?? 30) * 86_400_000);
+    const since = dayOf(ctx.now - (input.days ?? 30) * DAY);
     if (input.by === "product") {
       const rows = await ctx.db.all<{ product: string; qty: number }>("SELECT product, SUM(qty) AS qty FROM meters WHERE dim_kind = 'none' AND day >= ? GROUP BY product ORDER BY product", since);
       return { by: "product", since, rows: rows.map((r) => ({ key: r.product, qty: { [r.product]: r.qty }, marginal_usd: marginalUsd({ [r.product]: r.qty }) })) };

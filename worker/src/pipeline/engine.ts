@@ -10,7 +10,7 @@ import type { ParsedMail } from "../mail/parse.ts";
 import { deleteMessageRows, ensureLabel, storeMessage } from "../mail/store.ts";
 import { aiEnabled, aiJson, fence } from "../providers/ai.ts";
 import { checkSend, queueSend, sendableAddresses } from "../send.ts";
-import { bareAddress, newId, parseJson } from "../util.ts";
+import { DAY, HOUR, bareAddress, newId, parseJson } from "../util.ts";
 import { runFunction } from "./sandbox.ts";
 
 export interface RuleRow {
@@ -36,7 +36,7 @@ export interface Planned { rule: RuleRow; live: boolean; matched: boolean; actio
 export interface ActionResult { action: Action; applied: boolean; undo?: Record<string, unknown>; reason?: string; intent?: string }
 
 export const AI_CATEGORIES = ["personal", "work", "newsletter", "promotion", "receipt", "notification", "social", "travel", "finance", "spam", "other"] as const;
-export const MONITOR = { spikeMin: 200, spikeFactor: 10, errorWindow: 10, errorMax: 5, targetPerHour: 20, irreversiblePerHour: 100, replyEveryMs: 4 * 86_400_000 };
+export const MONITOR = { spikeMin: 200, spikeFactor: 10, errorWindow: 10, errorMax: 5, targetPerHour: 20, irreversiblePerHour: 100, replyEveryMs: 4 * DAY };
 
 export const ruleOf = (r: RuleRow): Rule | null => (r.rule_json ? parseJson<Rule | null>(r.rule_json, null) : null);
 export const manifestOf = (r: RuleRow): FunctionManifest => parseJson<FunctionManifest>(r.manifest_json, {});
@@ -193,7 +193,7 @@ async function policyRefusal(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx):
     if (own.has(dest!)) return "forwarding to this instance's own address would loop; use deliver";
     if ((h["x-loop"] ?? "").toLowerCase().includes(m.recipient)) return "this message already passed through here (X-Loop)";
   }
-  const hour = svc.now - 3_600_000;
+  const hour = svc.now - HOUR;
   const perTarget = await svc.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM intents WHERE rule_id = ? AND target = ? AND created_at > ? AND state IN ('applied', 'pending')", rule.id, k === "reply" ? m.facts.from : dest ?? "", hour);
   if ((perTarget?.n ?? 0) >= MONITOR.targetPerHour) { await pauseRule(svc, rule, `possible loop: ${MONITOR.targetPerHour}+ ${k} actions to ${k === "reply" ? m.facts.from : dest} in an hour`); return "rule paused (possible loop)"; }
   const total = await svc.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM intents WHERE rule_id = ? AND created_at > ? AND state IN ('applied', 'pending')", rule.id, hour);
@@ -344,7 +344,7 @@ async function monitor(svc: Svc, p: Planned) {
   if (p.matched) {
     const expected = parseJson<{ per_day?: number }>(p.rule.dry_run_json, {}).per_day ?? 0;
     const limit = Math.max(MONITOR.spikeMin, Math.ceil((expected / 24) * MONITOR.spikeFactor));
-    const n = await svc.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM traces WHERE rule_id = ? AND matched = 1 AND at > ?", p.rule.id, svc.now - 3_600_000);
+    const n = await svc.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM traces WHERE rule_id = ? AND matched = 1 AND at > ?", p.rule.id, svc.now - HOUR);
     if ((n?.n ?? 0) > limit) await pauseRule(svc, p.rule, `volume spike: ${n?.n} matches in an hour (expected under ${limit})`);
   }
 }

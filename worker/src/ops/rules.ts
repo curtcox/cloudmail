@@ -9,7 +9,7 @@ import { destinationsOf, manifestOf, ruleOf, undoRule, type RuleRow } from "../p
 import { describeRule, dryRun, dryRunRisks, factsFromRow, reviewRule, staticRisks, type Review } from "../pipeline/review.ts";
 import { runFunction } from "../pipeline/sandbox.ts";
 import { aiJson, fence } from "../providers/ai.ts";
-import { newId, parseJson, sha256Hex } from "../util.ts";
+import { DAY, newId, parseJson, sha256Hex } from "../util.ts";
 import { decodeCursor, encodeCursor } from "./mail.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
@@ -206,7 +206,7 @@ export const ruleHandlers: Handlers = {
     if (ctx.principal.isAgent) {
       const id = newId("ap");
       await ctx.db.run("INSERT INTO approvals (id, user_id, kind, target_id, summary_json, requested_by, created_at, expires_at) VALUES (?, ?, 'rule_enable', ?, ?, ?, ?, ?)",
-        id, ctx.principal.userId, r.id, JSON.stringify({ name: r.name, version: r.version, summary: review.summary, destinations: needed, risks: review.risks.filter((x) => x.severity !== "info").map((x) => x.detail) }), ctx.principal.credentialId ?? ctx.principal.userId, ctx.now, ctx.now + 7 * 86_400_000);
+        id, ctx.principal.userId, r.id, JSON.stringify({ name: r.name, version: r.version, summary: review.summary, destinations: needed, risks: review.risks.filter((x) => x.severity !== "info").map((x) => x.detail) }), ctx.principal.credentialId ?? ctx.principal.userId, ctx.now, ctx.now + 7 * DAY);
       await audit(ctx, ctx.principal, "rule.enable_requested", r.id, { approval: id });
       return { ...ruleOut(await getRow(ctx, r.id)), status: "held", approval_id: id, note: "An agent can't turn a rule on by itself; the account owner must approve it." };
     }
@@ -230,7 +230,7 @@ export const ruleHandlers: Handlers = {
 
   async undo_rule(ctx, input: { id: string; since?: number }) {
     const r = await requireRule(ctx, input.id, "rules:write");
-    const result = await undoRule(ctx, r.id, input.since ?? ctx.now - 7 * 86_400_000, ctx.dryRun);
+    const result = await undoRule(ctx, r.id, input.since ?? ctx.now - 7 * DAY, ctx.dryRun);
     if (!ctx.dryRun) await audit(ctx, ctx.principal, "rule.undo", r.id, result);
     return { ...result, dry_run: ctx.dryRun, note: result.skipped ? `${result.skipped} outgoing action${result.skipped === 1 ? "" : "s"} (forwards, replies, webhooks, publishes) can't be undone.` : undefined };
   },

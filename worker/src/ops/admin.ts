@@ -6,7 +6,7 @@ import { ApiError } from "../errors.ts";
 import { cloudflareApi } from "../providers/cloudflare.ts";
 import { checkDomainDns } from "../providers/dns.ts";
 import { getSettings, putSettings, type Settings } from "../settings.ts";
-import { newId, parseJson, randomSecret, sha256Hex } from "../util.ts";
+import { DAY, newId, parseJson, randomSecret, sha256Hex } from "../util.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
 async function validateRoutes(ctx: OpCtx, routes: Route[]) {
@@ -57,9 +57,9 @@ export const adminHandlers: Handlers = {
     requireHuman(ctx, "Inviting people");
     if (input.role === "admin" && ctx.principal.role !== "owner") throw new ApiError("forbidden", "only the owner can invite admins");
     const code = randomSecret(18);
-    await ctx.db.run("INSERT INTO invites (code_hash, role, name, mailboxes, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", await sha256Hex(code), input.role, input.name ?? "", JSON.stringify(input.mailboxes ?? []), ctx.principal.userId, ctx.now, ctx.now + 7 * 86_400_000);
+    await ctx.db.run("INSERT INTO invites (code_hash, role, name, mailboxes, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", await sha256Hex(code), input.role, input.name ?? "", JSON.stringify(input.mailboxes ?? []), ctx.principal.userId, ctx.now, ctx.now + 7 * DAY);
     await audit(ctx, ctx.principal, "invite.create", input.name ?? "", { role: input.role });
-    return { url: `${ctx.env.PUBLIC_URL.replace(/\/$/, "")}/auth/invite/${code}`, expires_at: ctx.now + 7 * 86_400_000, note: "Single use; share it privately. The person signs in with devicebasedauth.org to claim it." };
+    return { url: `${ctx.env.PUBLIC_URL.replace(/\/$/, "")}/auth/invite/${code}`, expires_at: ctx.now + 7 * DAY, note: "Single use; share it privately. The person signs in with devicebasedauth.org to claim it." };
   },
 
   async add_user(ctx, input: { subject: string; role: "admin" | "member"; name?: string; mailboxes?: string[] }) {

@@ -101,7 +101,8 @@ From an audit on 2026-12-24.
   docs/arch-tools-proposal.md lists them; ^arch-tools-decide left them unchecked because they existed. All jobs now go through enqueue() in worker/src/queue.ts, which meters them. The test-only SYNC_QUEUES variable and its branches are gone: the tests install their own inline runner (worker/test/inline-queues.ts). runOperation is in worker/src/ops/run.ts, and refreshSidebar and the date and size formats have their own files in ui/src. The `await import()` calls that hid cycles are plain imports. pnpm check and pnpm e2e pass.
 - [ ] Should `pnpm check` fail on a new import cycle? ^cycle-check who:curt needs:decide after:import-cycles
   ^arch-tools-decide chose to skip cycles while 15 existed. There are none now, so it is one word in .dependency-cruiser.cjs: `severity: "error"` on no-circular.
-- [ ] One constant for a day, an hour and a minute in worker/src ^time-constants who:claude needs:ts
+- [x] One constant for a day and an hour in worker/src ^time-constants who:claude needs:ts done:2026-12-24
+  DAY and HOUR in worker/src/util.ts replace 25 literals and two local copies.
 - [ ] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts
   `call()` returns `any`, so a handler can rename a field without any UI view failing to typecheck. Derive the result types from the handlers rather than writing them a second time.
 

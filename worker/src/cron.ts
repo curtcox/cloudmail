@@ -5,8 +5,8 @@ import type { Svc } from "./db.ts";
 import { deleteMessageRows } from "./mail/store.ts";
 import { snapshotCosts } from "./ops/costs.ts";
 import { cloudflareApi } from "./providers/cloudflare.ts";
+import { DAY } from "./util.ts";
 
-const DAY = 86_400_000;
 export const RETENTION = { tracesDays: 90, rejectionsDays: 30, sendEventsDays: 180, intentsDays: 90, auditDays: 400, approvalsDays: 30 };
 
 export async function runCron(svc: Svc, _at: number): Promise<void> {

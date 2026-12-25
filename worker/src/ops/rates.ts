@@ -5,11 +5,10 @@ import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { DEFAULT_LIMITS, bucketName, limitFor, peekBucket, type Direction, type Level } from "../limits.ts";
 import { REPUTATION } from "../outbound.ts";
-import { domainOf, parseJson } from "../util.ts";
+import { HOUR, domainOf, parseJson } from "../util.ts";
 import { decodeCursor, encodeCursor } from "./mail.ts";
 import type { Handlers } from "./types.ts";
 
-const HOUR = 3_600_000;
 
 export const rateHandlers: Handlers = {
   async get_rates(ctx, input: { hours?: number; by?: RateDimension }) {
