@@ -6,6 +6,7 @@
 import { satisfiedBy, SCOPES, type Role, type Scope } from "./actions.ts";
 import { CloudmailError } from "./client.ts";
 import { OPERATION_BY_NAME, scopesFor } from "./operations.ts";
+import type { CallOperation } from "./results.ts";
 import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
 
 /**
@@ -187,12 +188,12 @@ export function createFrontClient(binding: FrontBinding, principal: PrincipalAss
     principal,
     /** The same client acting for someone else. */
     as: (other: PrincipalAssertion) => createFrontClient(binding, other, opts),
-    async call<T = any>(operation: string, input: Record<string, unknown> = {}, extra: { idempotencyKey?: string } = {}): Promise<T> {
+    call: (async (operation: string, input: Record<string, unknown> = {}, extra: { idempotencyKey?: string } = {}): Promise<unknown> => {
       precheck(operation, input);
-      const r = await binding.call<T>(operation, input, principal, extra);
+      const r = await binding.call(operation, input, principal, extra);
       if (!r.ok) throw new CloudmailError(r.status, { error: r.error });
       return r.result;
-    },
+    }) as CallOperation<{ idempotencyKey?: string }>,
     async stream(operation: string, input: Record<string, unknown> = {}): Promise<Response> {
       precheck(operation, input);
       const res = await binding.stream(operation, input, principal);

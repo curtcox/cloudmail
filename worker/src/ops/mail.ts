@@ -1,5 +1,5 @@
 // Reading and organizing mail (PLAN §6, §10).
-import { SCOPES, roleScopes, type Scope } from "@cloudmail/spec";
+import { SCOPES, roleScopes, type Scope, type ThreadSummary } from "@cloudmail/spec";
 import { unguarded } from "../auth/principal.ts";
 import { mailboxesFor, requireHuman, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
 import { audit } from "../audit.ts";
@@ -156,7 +156,7 @@ export const mailHandlers: Handlers = {
       ...c.params, ...cw.params, limit + 1);
     const { page, next_cursor } = paginate(rows, limit, (r) => [r.last, r.thread_id]);
     const ids = page.map((r) => r.thread_id);
-    let threads: unknown[] = [];
+    let threads: ThreadSummary[] = [];
     if (ids.length) {
       const ph = ids.map(() => "?").join(",");
       const agg = await ctx.db.all<{ thread_id: string; n: number; unread: number; starred: number; attach: number }>(`SELECT thread_id, COUNT(*) AS n, SUM(unread) AS unread, MAX(starred) AS starred, MAX(has_attach) AS attach FROM messages WHERE thread_id IN (${ph}) AND trashed = 0 GROUP BY thread_id`, ...ids);

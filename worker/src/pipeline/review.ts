@@ -1,6 +1,6 @@
 // Review and dry run (PLAN §7.3): a plain-language explanation, static checks against a fixed risk
 // list, an optional AI review, and a replay of recent mail that shows what would change.
-import { ACTION_DESCRIPTORS, actionKind, describeAction, IRREVERSIBLE, usesAi, validateRule, type MailFacts, type Matcher, type Rule, type StrMatch } from "@cloudmail/spec";
+import { ACTION_DESCRIPTORS, actionKind, describeAction, IRREVERSIBLE, usesAi, validateRule, type DryRun, type MailFacts, type Matcher, type Review, type Risk, type RiskCategory, type Rule, type StrMatch } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { r2Get } from "../db.ts";
 import { loadBody } from "../mail/store.ts";
@@ -8,10 +8,6 @@ import { parseMessage } from "../mail/parse.ts";
 import { aiEnabled, aiJson, fence } from "../providers/ai.ts";
 import { DAY, bareAddress, parseJson } from "../util.ts";
 import { activeRules, destinationsOf, loadCode, manifestOf, plan, ruleOf, type MessageCtx, type RuleRow } from "./engine.ts";
-
-export type RiskCategory = "loss" | "exfiltration" | "loop" | "volume" | "overlap" | "cost" | "error" | "other";
-export interface Risk { category: RiskCategory; severity: "info" | "warn" | "high"; detail: string; source: "static" | "ai" | "dry_run" }
-export interface Review { version: number; summary: string; destinations: string[]; risks: Risk[]; ai: { summary: string } | null; at: number }
 
 const q = (s: string) => `"${s}"`;
 
@@ -186,16 +182,6 @@ export async function factsFromRow(svc: Svc, m: MsgRow, need: { body: boolean; h
     if (raw) { const p = await parseMessage(await raw.arrayBuffer()); headers = p.headers; text = p.text; }
   } else if (need.body && m.parsed_key) text = (await loadBody(svc, m.parsed_key)).text;
   return { from: m.from_addr, fromName: m.from_name, to: parseJson<string[]>(m.to_json, []).map(bareAddress), cc: parseJson<string[]>(m.cc_json, []).map(bareAddress), recipient: m.recipient, subject: m.subject, text: text.slice(0, 20_000), headers, size: m.size, attachments: parseJson(m.attachments_json, []), auth: parseJson(m.auth_json, {}), labels, date: m.received_at, knownContact: known };
-}
-
-export interface DryRun {
-  days: number; scanned: number; matched: number; per_day: number;
-  counts: Record<string, number>;
-  samples: { message_id: string; from: string; subject: string; actions: string[] }[];
-  flags: { starred: number; known_contacts: number; unread: number };
-  changes_other_rules: number;
-  errors: { message_id: string; error: string }[];
-  truncated: boolean;
 }
 
 /** Replay recent inbound mail with the candidate live in its place and report what it would do. */

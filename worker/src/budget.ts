@@ -1,6 +1,7 @@
 // Monthly budget and hard caps (PLAN §9, PRINCIPLES §4.3.1/§4.3.2). At warn_at the owner is told; at
 // 100% optional spend (AI, functions) stops and sends drop to a daily reserve. Receiving and reading
 // mail never stop.
+import type { BudgetStatus } from "@cloudmail/spec";
 import { audit } from "./audit.ts";
 import { modelMonth } from "./costs.ts";
 import type { Svc } from "./db.ts";
@@ -11,8 +12,6 @@ import { getSettings, putSettings } from "./settings.ts";
 import { dayOf, monthOf } from "./util.ts";
 
 export type SpendKind = "send" | "ai" | "function";
-export type BudgetState = "off" | "ok" | "warn" | "capped";
-export interface BudgetStatus { state: BudgetState; monthly_usd: number; used_usd: number; fraction: number; warn_at: number; reserve_sends_per_day: number }
 
 let cache: { at: number; month: string; used: number } | null = null;
 

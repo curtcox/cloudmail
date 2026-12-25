@@ -1,4 +1,4 @@
-import { isCancellable } from "@cloudmail/spec";
+import { isCancellable, type Draft, type Message, type OutboxEntry, type Thread, type ThreadSummary } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call, fetchText } from "../api.ts";
 import { size, when } from "../format.ts";
@@ -9,8 +9,6 @@ import { go, href, lastList, type Route } from "../router.ts";
 import { replyInit } from "../reply.ts";
 import { composeState, listVersion, mailboxes, toast } from "../state.ts";
 
-export interface ThreadRow { id: string; mailbox_id: string; subject: string; snippet: string; last_at: number; messages: number; unread: number; starred: boolean; has_attachments: boolean; participants: string[]; labels: string[]; latest_message_id: string }
-interface Msg { id: string; thread_id: string; mailbox_id: string; direction: string; from: { address: string; name: string }; to: string[]; cc: string[]; reply_to: string | null; subject: string; date: number; text: string; has_html: boolean; unread: boolean; starred: boolean; labels: string[]; attachments: { index: number; filename: string; size: number; url: string }[]; auth: Record<string, string>; status: string }
 
 type MailRoute = Extract<Route, { view: "mail" }>;
 
@@ -27,7 +25,7 @@ async function modifyThreads(ids: string[], change: Record<string, unknown>, und
 }
 
 function ThreadList({ mailbox, q }: { mailbox: string; q: string }) {
-  const [threads, setThreads] = useState<ThreadRow[] | null>(null);
+  const [threads, setThreads] = useState<ThreadSummary[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [focus, setFocus] = useState(0);
@@ -125,7 +123,7 @@ function HtmlBody({ id }: { id: string }) {
   );
 }
 
-function MessageView({ m, open, onToggle, onReply }: { m: Msg; open: boolean; onToggle: () => void; onReply: (m: Msg, mode: "reply" | "all" | "forward") => void }) {
+function MessageView({ m, open, onToggle, onReply }: { m: Message; open: boolean; onToggle: () => void; onReply: (m: Message, mode: "reply" | "all" | "forward") => void }) {
   const [html, setHtml] = useState(m.has_html);
   const auth = m.auth?.dmarc ? `DMARC ${m.auth.dmarc}` : m.auth?.spf ? `SPF ${m.auth.spf}` : "";
   return (
@@ -159,19 +157,19 @@ function MessageView({ m, open, onToggle, onReply }: { m: Msg; open: boolean; on
 }
 
 function ThreadView({ id, mailbox }: { id: string; mailbox: string }) {
-  const [t, setT] = useState<{ id: string; subject: string; mailbox_id: string; messages: Msg[] } | null>(null);
+  const [t, setT] = useState<Thread | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const list = lastList.value;
   useEffect(() => {
     call("get_thread", { id }).then((r) => {
       setT(r);
-      const msgs = r.messages as Msg[];
+      const msgs = r.messages;
       setOpen(new Set([...msgs.filter((m) => m.unread).map((m) => m.id), msgs[msgs.length - 1]?.id].filter(Boolean) as string[]));
       if (msgs.some((m) => m.unread)) call("modify_thread", { id, read: true }, { quiet: true }).then(() => refreshSidebar());
     }).catch(() => setT(null));
   }, [id, listVersion.value]);
   const back = () => go({ view: "mail", mailbox: list.mailbox || mailbox, q: list.q, thread: null });
-  const reply = (m: Msg, mode: "reply" | "all" | "forward") => {
+  const reply = (m: Message, mode: "reply" | "all" | "forward") => {
     composeState.value = replyInit(m, mode, mailboxes.value.flatMap((b) => b.addresses.map((a) => a.address)));
   };
   useEffect(() => {
@@ -207,7 +205,7 @@ function ThreadView({ id, mailbox }: { id: string; mailbox: string }) {
 }
 
 export function Drafts() {
-  const [drafts, setDrafts] = useState<any[] | null>(null);
+  const [drafts, setDrafts] = useState<Draft[] | null>(null);
   useEffect(() => { call("list_drafts").then((r) => setDrafts(r.drafts)); }, [listVersion.value]);
   if (!drafts) return <div class="loading">Loading…</div>;
   return (
@@ -227,7 +225,7 @@ export function Drafts() {
 }
 
 export function Outbox() {
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<OutboxEntry[] | null>(null);
   useEffect(() => { call("list_outbox").then((r) => setRows(r.outbox)); }, [listVersion.value]);
   if (!rows) return <div class="loading">Loading…</div>;
   return (

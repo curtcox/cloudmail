@@ -1,6 +1,7 @@
 // A small client for any cloudmail instance, generated from the operation list: the UI, the CLI and
 // SDK users call operations by name and get typed errors. Works in browsers, Workers and Node 22+.
 import { OPERATION_BY_NAME, type Operation } from "./operations.ts";
+import type { CallOperation } from "./results.ts";
 
 export class CloudmailError extends Error {
   readonly code: string;
@@ -36,28 +37,27 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
 
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? fetch;
-  return {
-    async call<T = any>(name: string, input: Record<string, unknown> = {}, extra: { dryRun?: boolean; idempotencyKey?: string } = {}): Promise<T> {
-      const op = OPERATION_BY_NAME.get(name);
-      if (!op) throw new Error(`unknown operation ${name}`);
-      const req = requestFor(op, input, opts.baseUrl, extra);
-      const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : opts.headers ?? {};
-      const res = await f(req.url, {
-        method: req.method,
-        headers: { ...(req.body ? { "content-type": "application/json" } : {}), "x-requested-with": "cloudmail", ...(extra.idempotencyKey ? { "idempotency-key": extra.idempotencyKey } : {}), ...auth },
-        ...(req.body ? { body: req.body } : {}),
-        ...(opts.credentials ? { credentials: opts.credentials } as RequestInit : {}),
-      });
-      const type = res.headers.get("content-type") ?? "";
-      if (!type.includes("application/json")) {
-        if (!res.ok) throw new CloudmailError(res.status, { error: { code: "internal", message: await res.text() } });
-        return res as unknown as T;
-      }
-      const body = await res.json() as T & { error?: { code: string; message: string } };
-      if (!res.ok && res.status !== 202) throw new CloudmailError(res.status, body);
-      return body;
-    },
+  const call = async (name: string, input: Record<string, unknown> = {}, extra: { dryRun?: boolean; idempotencyKey?: string } = {}): Promise<unknown> => {
+    const op = OPERATION_BY_NAME.get(name);
+    if (!op) throw new Error(`unknown operation ${name}`);
+    const req = requestFor(op, input, opts.baseUrl, extra);
+    const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : opts.headers ?? {};
+    const res = await f(req.url, {
+      method: req.method,
+      headers: { ...(req.body ? { "content-type": "application/json" } : {}), "x-requested-with": "cloudmail", ...(extra.idempotencyKey ? { "idempotency-key": extra.idempotencyKey } : {}), ...auth },
+      ...(req.body ? { body: req.body } : {}),
+      ...(opts.credentials ? { credentials: opts.credentials } as RequestInit : {}),
+    });
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.includes("application/json")) {
+      if (!res.ok) throw new CloudmailError(res.status, { error: { code: "internal", message: await res.text() } });
+      return res;
+    }
+    const body = await res.json() as { error?: { code: string; message: string } };
+    if (!res.ok && res.status !== 202) throw new CloudmailError(res.status, body);
+    return body;
   };
+  return { call: call as CallOperation<{ dryRun?: boolean; idempotencyKey?: string }> };
 }
 
 export type CloudmailClient = ReturnType<typeof createClient>;

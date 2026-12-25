@@ -1,11 +1,12 @@
 // Admin: people, domains, mailboxes, addresses and routes, settings, filters (PLAN §8).
-import { EMAIL_RE, type FilterAction, type FilterMatch, type Role, type Route } from "@cloudmail/spec";
+import { EMAIL_RE, type FilterAction, type Filter, type FilterMatch, type Role, type Route, type RoutingStatus, type SendingStatus, type Settings } from "@cloudmail/spec";
 import { requireHuman } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { cloudflareApi } from "../providers/cloudflare.ts";
 import { checkDomainDns } from "../providers/dns.ts";
-import { getSettings, putSettings, type Settings } from "../settings.ts";
+import { emailProviderName } from "../providers/email.ts";
+import { getSettings, putSettings } from "../settings.ts";
 import { DAY, newId, parseJson, randomSecret, sha256Hex } from "../util.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
@@ -42,10 +43,10 @@ function addressOut(a: { id: string; domain_id: string; address: string; routes:
 export const adminHandlers: Handlers = {
   // ---- people
   async list_users(ctx) {
-    const users = await ctx.db.all<{ id: string; name: string; role: string; dba_account: string | null; local_name: string | null; created_at: number; agent_send_approval: string }>("SELECT id, name, role, dba_account, local_name, created_at, agent_send_approval FROM users WHERE removed_at IS NULL ORDER BY created_at");
+    const users = await ctx.db.all<{ id: string; name: string; role: Role; dba_account: string | null; local_name: string | null; created_at: number; agent_send_approval: string }>("SELECT id, name, role, dba_account, local_name, created_at, agent_send_approval FROM users WHERE removed_at IS NULL ORDER BY created_at");
     const members = await ctx.db.all<{ user_id: string; mailbox_id: string }>("SELECT user_id, mailbox_id FROM mailbox_members");
     const creds = await ctx.db.all<{ id: string; user_id: string; name: string; kind: string; last_seen_at: number }>("SELECT id, user_id, name, kind, last_seen_at FROM credentials ORDER BY last_seen_at DESC");
-    const invites = await ctx.db.all<{ role: string; name: string; created_at: number; expires_at: number }>("SELECT role, name, created_at, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ?", ctx.now);
+    const invites = await ctx.db.all<{ role: Role; name: string; created_at: number; expires_at: number }>("SELECT role, name, created_at, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ?", ctx.now);
     return {
       users: users.map((u) => ({ ...u, mailboxes: members.filter((m) => m.user_id === u.id).map((m) => m.mailbox_id), credentials: creds.filter((c) => c.user_id === u.id) })),
       pending_invites: invites,
@@ -110,7 +111,7 @@ export const adminHandlers: Handlers = {
 
   // ---- domains
   async list_domains(ctx) {
-    const rows = await ctx.db.all<{ id: string; name: string; zone_id: string | null; routing_status: string; sending_status: string; dns_json: string; checked_at: number | null; created_at: number }>("SELECT * FROM domains ORDER BY name");
+    const rows = await ctx.db.all<{ id: string; name: string; zone_id: string | null; routing_status: RoutingStatus; sending_status: SendingStatus; dns_json: string; checked_at: number | null; created_at: number }>("SELECT * FROM domains ORDER BY name");
     const counts = await ctx.db.all<{ domain_id: string; n: number }>("SELECT domain_id, COUNT(*) AS n FROM addresses GROUP BY domain_id");
     return { domains: rows.map((d) => ({ ...d, dns: parseJson(d.dns_json, {}), dns_json: undefined, addresses: counts.find((c) => c.domain_id === d.id)?.n ?? 0 })), cloudflare_api: !!(ctx.env.CF_API_TOKEN && ctx.env.CF_ACCOUNT_ID) };
   },
@@ -120,7 +121,7 @@ export const adminHandlers: Handlers = {
     if (await ctx.db.first("SELECT 1 FROM domains WHERE name = ?", name)) throw new ApiError("conflict", `${name} is already added`);
     const id = newId("dm");
     let zoneId = input.zone_id ?? null;
-    let routing = "unknown";
+    let routing: RoutingStatus = "unknown";
     const notes: string[] = [];
     const cf = cloudflareApi(ctx.env);
     if (cf) {
@@ -145,8 +146,8 @@ export const adminHandlers: Handlers = {
     const d = await ctx.db.first<{ name: string; zone_id: string | null }>("SELECT name, zone_id FROM domains WHERE id = ?", input.id);
     if (!d) throw new ApiError("not_found", "no such domain");
     const dns = await checkDomainDns(d.name);
-    let routing = dns.mx_cloudflare ? "mx_ok" : "mx_missing";
-    let sending = dns.sending_dkim ? "dkim_ok" : "not_onboarded";
+    let routing: RoutingStatus = dns.mx_cloudflare ? "mx_ok" : "mx_missing";
+    let sending: SendingStatus = dns.sending_dkim ? "dkim_ok" : "not_onboarded";
     const cf = cloudflareApi(ctx.env);
     if (cf && d.zone_id) {
       try {
@@ -252,7 +253,7 @@ export const adminHandlers: Handlers = {
   // ---- settings and filters
   async get_settings(ctx) {
     const s = await getSettings(ctx);
-    return { ...s, ai_available: ctx.env.AI_PROVIDER !== "none", email_provider: ctx.env.EMAIL_PROVIDER ?? "capture", functions_available: !!ctx.env.LOADER };
+    return { ...s, ai_available: ctx.env.AI_PROVIDER !== "none", email_provider: emailProviderName(ctx.env), functions_available: !!ctx.env.LOADER };
   },
 
   async update_settings(ctx, input: Partial<Settings>) {
@@ -262,7 +263,7 @@ export const adminHandlers: Handlers = {
   },
 
   async list_filters(ctx) {
-    return { filters: await ctx.db.all("SELECT id, action, match, value, note, hits, created_by, created_at FROM filters ORDER BY created_at DESC") };
+    return { filters: await ctx.db.all<Filter>("SELECT id, action, match, value, note, hits, created_by, created_at FROM filters ORDER BY created_at DESC") };
   },
 
   async create_filter(ctx, input: { action: FilterAction; match: FilterMatch; value: string; note?: string }) {

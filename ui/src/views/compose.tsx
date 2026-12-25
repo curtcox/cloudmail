@@ -32,7 +32,7 @@ export function Compose({ init }: { init: Fields }) {
     dirty.current = false;
     setSaved("saving");
     const d = await call("save_draft", { ...(draftId ? { id: draftId } : {}), ...fields() }, { quiet: true }).catch(() => null);
-    if (d) { setDraftId(d.id); setSaved("saved"); return d.id as string; }
+    if (d) { setDraftId(d.id); setSaved("saved"); return d.id; }
     setSaved("");
     return draftId;
   };

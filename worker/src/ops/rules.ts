@@ -1,12 +1,12 @@
 // Rules and functions (PLAN §7): create, review, dry-run, shadow, enable, trace, undo, AI assistance.
-import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Rule, type RuleScope } from "@cloudmail/spec";
+import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Review, type Rule, type RuleApprovalSummary, type RuleInfo, type RuleScope } from "@cloudmail/spec";
 import { requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Put } from "../db.ts";
 import { ApiError } from "../errors.ts";
 import { isPrivateHost } from "../mail/html.ts";
 import { destinationsOf, manifestOf, ruleOf, undoRule, type RuleRow } from "../pipeline/engine.ts";
-import { describeRule, dryRun, dryRunRisks, factsFromRow, reviewRule, staticRisks, type Review } from "../pipeline/review.ts";
+import { describeRule, dryRun, dryRunRisks, factsFromRow, reviewRule, staticRisks } from "../pipeline/review.ts";
 import { runFunction } from "../pipeline/sandbox.ts";
 import { aiJson, fence } from "../providers/ai.ts";
 import { DAY, newId, parseJson, sha256Hex } from "../util.ts";
@@ -15,9 +15,9 @@ import type { Handlers, OpCtx } from "./types.ts";
 
 const isAdmin = (ctx: OpCtx) => ctx.principal.role === "owner" || ctx.principal.role === "admin";
 
-function ruleOut(r: RuleRow) {
+function ruleOut(r: RuleRow): RuleInfo {
   const review = parseJson<Review | null>(r.review_json, null);
-  const dry = parseJson<Record<string, unknown> | null>(r.dry_run_json, null);
+  const dry = parseJson<RuleInfo["dry_run"]>(r.dry_run_json, null);
   return {
     id: r.id, scope: r.scope, mailbox_id: r.mailbox_id, kind: r.kind, name: r.name, description: r.description, position: r.position, state: r.state, version: r.version,
     ...(r.kind === "rule" ? { rule: ruleOf(r), summary: ruleOf(r) ? describeRule(ruleOf(r)!) : null } : { manifest: manifestOf(r), code_hash: r.code_hash }),
@@ -206,7 +206,7 @@ export const ruleHandlers: Handlers = {
     if (ctx.principal.isAgent) {
       const id = newId("ap");
       await ctx.db.run("INSERT INTO approvals (id, user_id, kind, target_id, summary_json, requested_by, created_at, expires_at) VALUES (?, ?, 'rule_enable', ?, ?, ?, ?, ?)",
-        id, ctx.principal.userId, r.id, JSON.stringify({ name: r.name, version: r.version, summary: review.summary, destinations: needed, risks: review.risks.filter((x) => x.severity !== "info").map((x) => x.detail) }), ctx.principal.credentialId ?? ctx.principal.userId, ctx.now, ctx.now + 7 * DAY);
+        id, ctx.principal.userId, r.id, JSON.stringify({ name: r.name, version: r.version, summary: review.summary, destinations: needed, risks: review.risks.filter((x) => x.severity !== "info").map((x) => x.detail) } satisfies RuleApprovalSummary), ctx.principal.credentialId ?? ctx.principal.userId, ctx.now, ctx.now + 7 * DAY);
       await audit(ctx, ctx.principal, "rule.enable_requested", r.id, { approval: id });
       return { ...ruleOut(await getRow(ctx, r.id)), status: "held", approval_id: id, note: "An agent can't turn a rule on by itself; the account owner must approve it." };
     }

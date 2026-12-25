@@ -1,6 +1,6 @@
 // Outbound mail (PLAN §4): compose → checks → stored copy + outbox row → OUTBOUND queue → provider.
 // Used by people and agents (send_message), rule intents (reply, forward), SubEtha and mirrors.
-import { EMAIL_RE, type OutboxStatus } from "@cloudmail/spec";
+import { EMAIL_RE, type OutboxStatus, type SendApprovalSummary } from "@cloudmail/spec";
 import { audit } from "./audit.ts";
 import { assertSpendAllowed } from "./budget.ts";
 import { r2Get, r2Put, type Svc } from "./db.ts";
@@ -126,7 +126,7 @@ export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<
   if (opts.hold) {
     approvalId = newId("ap");
     await svc.db.run("INSERT INTO approvals (id, user_id, kind, target_id, summary_json, requested_by, created_at, expires_at) VALUES (?, ?, 'send', ?, ?, ?, ?, ?)",
-      approvalId, opts.userId, outboxId, JSON.stringify({ from: c.from, to: recipients, subject: c.subject, preview: c.text.slice(0, 500), reason: opts.holdReason ?? "agent send" }), opts.credentialId ?? opts.userId, svc.now, svc.now + 3 * DAY);
+      approvalId, opts.userId, outboxId, JSON.stringify({ from: c.from, to: recipients, subject: c.subject, preview: c.text.slice(0, 500), reason: opts.holdReason ?? "agent send" } satisfies SendApprovalSummary), opts.credentialId ?? opts.userId, svc.now, svc.now + 3 * DAY);
     await publishEvent(svc, { kind: "event", event: { type: "approval.pending", mailbox: c.mailboxId, approval_id: approvalId, subject: c.subject } });
   } else {
     await enqueue(svc, "OUTBOUND", { kind: "send", outboxId }, opts.undoSeconds);

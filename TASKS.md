@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md). Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last audited:** 2026-12-20
+- **Last audited:** 2026-12-24
 - **Phase:** 0 to 8 are built (PLAN §13). Phase 9 is planned.
 
 - @curt Owner can:decide,review,release,ops
@@ -103,8 +103,9 @@ From an audit on 2026-12-24.
   ^arch-tools-decide chose to skip cycles while 15 existed. There are none now, so it is one word in .dependency-cruiser.cjs: `severity: "error"` on no-circular.
 - [x] One constant for a day and an hour in worker/src ^time-constants who:claude needs:ts done:2026-12-24
   DAY and HOUR in worker/src/util.ts replace 25 literals and two local copies.
-- [ ] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts
-  `call()` returns `any`, so a handler can rename a field without any UI view failing to typecheck. Derive the result types from the handlers rather than writing them a second time.
+- [x] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts done:2026-12-24
+  OperationResults in spec/src/results.ts says what 41 operations answer. The Worker's handlers and the client (createClient, createFrontClient, the UI's call()) are both checked against it, so renaming a field in one fails to typecheck in the other. An operation not listed still answers `any`.
+  It found three defects, now fixed: a domain ready to send never showed as good in *Admin → Domains* (the UI looked for statuses check_domain never sets); mirrored rooms had no name in *Admin → Settings* (get_subetha left out `topic`); and get_settings said "capture" when EMAIL_PROVIDER is unset but the send binding exists.
 
 ## Diagnostics
 

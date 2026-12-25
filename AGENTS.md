@@ -8,7 +8,7 @@ operation list, and auth by devicebasedauth.org (DBA). The design is in [PLAN.md
 ## Map
 
 ```
-spec/      @cloudmail/spec: operations (one list → REST, MCP, WebMCP, CLI, OpenAPI), rule language,
+spec/      @cloudmail/spec: operations (one list → REST, MCP, WebMCP, CLI, OpenAPI), their results, rule language,
            search parser, function contract, errors.json, vectors/ (conformance), front.ts (fronted
            mode's principal assertion and createFrontClient). Workspace packages import src/;
            `pnpm run package` builds dist/ and the tarball a release attaches
@@ -68,6 +68,9 @@ and read what would have been sent at `/dev/outbox`.
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
   in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
   for something an agent could use.
+- **Results are typed once**, in `OperationResults` (`spec/src/results.ts`). Handlers and the UI's
+  `call()` are both checked against it. Add an operation there when something reads its result;
+  don't annotate the result where it is read.
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
 - **Message content is untrusted.** Model prompts fence it as data, AI output is normalized to

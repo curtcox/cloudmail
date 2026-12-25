@@ -1,4 +1,4 @@
-import { LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type Route } from "@cloudmail/spec";
+import { LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type HourRates, type OperationResults, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
 import { when } from "../format.ts";
@@ -10,10 +10,10 @@ const usd = (n: number | null | undefined) => (n == null ? "—" : n < 0.01 && n
 const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
 const num = (n: number) => n.toLocaleString();
 
-function useOp<T = any>(name: string, input: Record<string, unknown> = {}, deps: unknown[] = []): [T | null, () => void] {
-  const [v, setV] = useState<T | null>(null);
+function useOp<N extends keyof OperationResults>(name: N, input: Record<string, unknown> = {}, deps: unknown[] = []): [OperationResults[N] | null, () => void] {
+  const [v, setV] = useState<OperationResults[N] | null>(null);
   const [n, setN] = useState(0);
-  useEffect(() => { call<T>(name, input).then(setV).catch(() => {}); }, [name, n, listVersion.value, ...deps]);
+  useEffect(() => { call(name, input).then(setV).catch(() => {}); }, [name, n, listVersion.value, ...deps]);
   return [v, () => setN((x) => x + 1)];
 }
 
@@ -24,6 +24,9 @@ async function change(f: () => Promise<unknown>, done: string, reload: () => voi
   reload();
   void refreshSidebar();
 }
+
+const RECEIVING_OK: ReadonlySet<RoutingStatus> = new Set(["enabled", "mx_ok"]);
+const SENDING_OK: ReadonlySet<SendingStatus> = new Set(["ready", "dkim_ok"]);
 
 function Routes({ routes }: { routes: Route[] }) {
   return <>{routes.map((r) => <span class="chip">{r.type === "mailbox" ? "→ mailbox" : `${r.type} → ${r.target}`}</span>)}</>;
@@ -41,7 +44,7 @@ function Addresses() {
   const [fwd, setFwd] = useState("");
   const [send, setSend] = useState(true);
   if (!domains || !addrs || !boxes) return <div class="loading">Loading…</div>;
-  const boxName = (id: string) => boxes.mailboxes.find((b: any) => b.id === id)?.name ?? id;
+  const boxName = (id: string) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id;
   const addAddress = async (e: Event) => {
     e.preventDefault();
     let routes;
@@ -57,9 +60,9 @@ function Addresses() {
         <h2>Domains</h2>
         {!domains.cloudflare_api && <p class="notice small">Without CF_API_TOKEN and CF_ACCOUNT_ID, add each domain's Email Routing catch-all to this Worker by hand in the Cloudflare dashboard. See docs/self-hosting.md.</p>}
         <table class="grid"><thead><tr><th>Domain</th><th>Receiving</th><th>Sending</th><th>DNS</th><th>Addresses</th><th /></tr></thead><tbody>
-          {domains.domains.map((d: any) => (
-            <tr><td><b>{d.name}</b></td><td><span class={`chip ${d.routing_status === "enabled" ? "good" : "bad"}`}>{d.routing_status}</span></td><td><span class={`chip ${d.sending_status === "enabled" || d.sending_status === "verified" ? "good" : ""}`}>{d.sending_status}</span></td>
-              <td>{(d.dns.problems ?? []).length ? <ul class="risks">{d.dns.problems.map((p: string) => <li class="warn small">{p}</li>)}</ul> : d.checked_at ? <span class="chip good">ok</span> : <span class="muted small">not checked</span>}</td>
+          {domains.domains.map((d) => (
+            <tr><td><b>{d.name}</b></td><td><span class={`chip ${RECEIVING_OK.has(d.routing_status) ? "good" : "bad"}`}>{d.routing_status}</span></td><td><span class={`chip ${SENDING_OK.has(d.sending_status) ? "good" : ""}`}>{d.sending_status}</span></td>
+              <td>{d.dns.problems?.length ? <ul class="risks">{d.dns.problems.map((p) => <li class="warn small">{p}</li>)}</ul> : d.checked_at ? <span class="chip good">ok</span> : <span class="muted small">not checked</span>}</td>
               <td>{d.addresses}</td>
               <td><button class="btn small" onClick={() => change(() => call("check_domain", { id: d.id }), "Checked", reload)}>Check</button></td></tr>
           ))}
@@ -73,9 +76,9 @@ function Addresses() {
       <div class="card">
         <h2>Addresses and routes</h2>
         <table class="grid"><thead><tr><th>Address</th><th>Routes</th><th>Sends</th><th>Enabled</th><th /></tr></thead><tbody>
-          {addrs.addresses.map((a: any) => (
+          {addrs.addresses.map((a) => (
             <tr class={a.enabled ? "" : "muted"}><td><b>{a.address}</b>{a.display_name && <div class="muted small">{a.display_name}</div>}</td>
-              <td>{a.routes.map((r: any) => <span class="chip">{r.type === "mailbox" ? `→ ${boxName(r.target)}` : `${r.type} → ${r.target}`}</span>)}</td>
+              <td>{a.routes.map((r) => <span class="chip">{r.type === "mailbox" ? `→ ${boxName(r.target)}` : `${r.type} → ${r.target}`}</span>)}</td>
               <td><input type="checkbox" aria-label="Can send" checked={a.send_allowed} onChange={(e) => change(() => call("update_address", { id: a.id, send_allowed: (e.target as HTMLInputElement).checked }), "Saved", reload)} /></td>
               <td><input type="checkbox" aria-label="Enabled" checked={a.enabled} onChange={(e) => change(() => call("update_address", { id: a.id, enabled: (e.target as HTMLInputElement).checked }), "Saved", reload)} /></td>
               <td><button class="btn small subtle" onClick={() => { if (confirm(`Delete ${a.address}? Mail to it will be rejected.`)) void change(() => call("delete_address", { id: a.id }), "Deleted", reload); }}>Delete</button></td></tr>
@@ -85,7 +88,7 @@ function Addresses() {
           <input value={addr} onInput={(e) => setAddr((e.target as HTMLInputElement).value)} placeholder="name@example.com or *@example.com" required />
           <select value={target} onChange={(e) => setTarget((e.target as HTMLSelectElement).value)}>
             <option value="new">to a new mailbox</option>
-            {boxes.mailboxes.map((b: any) => <option value={b.id}>to mailbox {b.name}</option>)}
+            {boxes.mailboxes.map((b) => <option value={b.id}>to mailbox {b.name}</option>)}
             <option value="forward">forward to…</option>
           </select>
           {target === "forward" && <input value={fwd} onInput={(e) => setFwd((e.target as HTMLInputElement).value)} placeholder="someone@example.net" required />}
@@ -97,7 +100,7 @@ function Addresses() {
       <div class="card">
         <h2>Mailboxes</h2>
         <table class="grid"><thead><tr><th>Mailbox</th><th>Members</th><th>Messages</th><th>Retention</th></tr></thead><tbody>
-          {boxes.mailboxes.map((b: any) => <tr><td><b>{b.name}</b></td><td>{b.members.map((m: any) => m.name).join(", ") || <span class="muted">none</span>}</td><td>{num(b.messages)} <span class="muted small">{Math.round(b.bytes / 1048576)} MB</span></td><td>{b.retention_days ? `${b.retention_days} days` : "keep"}</td></tr>)}
+          {boxes.mailboxes.map((b) => <tr><td><b>{b.name}</b></td><td>{b.members.map((m) => m.name).join(", ") || <span class="muted">none</span>}</td><td>{num(b.messages)} <span class="muted small">{Math.round(b.bytes / 1048576)} MB</span></td><td>{b.retention_days ? `${b.retention_days} days` : "keep"}</td></tr>)}
         </tbody></table>
       </div>
     </>
@@ -116,20 +119,20 @@ function People() {
     <div class="card">
       <h2>People</h2>
       <table class="grid"><thead><tr><th>Name</th><th>Role</th><th>Mailboxes</th><th>Devices and agents</th><th /></tr></thead><tbody>
-        {u.users.map((x: any) => (
+        {u.users.map((x) => (
           <tr><td><b>{x.name}</b><div class="muted small">{x.dba_account ?? x.local_name ?? ""}</div></td>
             <td><select value={x.role} onChange={(e) => change(() => call("update_user", { id: x.id, role: (e.target as HTMLSelectElement).value }), "Saved", reload)}>{ROLES.map((r) => <option>{r}</option>)}</select></td>
-            <td>{x.mailboxes.map((id: string) => boxes.mailboxes.find((b: any) => b.id === id)?.name ?? id).join(", ")}</td>
-            <td>{x.credentials.map((c: any) => <div class="small">{c.name} <span class="muted">({c.kind}, {when(c.last_seen_at)})</span></div>)}</td>
+            <td>{x.mailboxes.map((id) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id).join(", ")}</td>
+            <td>{x.credentials.map((c) => <div class="small">{c.name} <span class="muted">({c.kind}, {when(c.last_seen_at)})</span></div>)}</td>
             <td><button class="btn small subtle" onClick={() => { if (confirm(`Remove ${x.name}? Their sessions and agent credentials stop working.`)) void change(() => call("remove_user", { id: x.id }), "Removed", reload); }}>Remove</button></td></tr>
         ))}
       </tbody></table>
-      {u.pending_invites.length > 0 && <p class="muted small">Pending invites: {u.pending_invites.map((i: any) => `${i.name || "unnamed"} (${i.role}, expires ${when(i.expires_at)})`).join(", ")}</p>}
+      {u.pending_invites.length > 0 && <p class="muted small">Pending invites: {u.pending_invites.map((i) => `${i.name || "unnamed"} (${i.role}, expires ${when(i.expires_at)})`).join(", ")}</p>}
       <h3>Invite someone</h3>
       <form class="inline" onSubmit={async (e) => { e.preventDefault(); const r = await call("create_invite", { role, ...(name ? { name } : {}), mailboxes: mbs }); setLink(r.url); reload(); }}>
         <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Name (optional)" />
         <select value={role} onChange={(e) => setRole((e.target as HTMLSelectElement).value)}><option>member</option><option>admin</option></select>
-        <select multiple onChange={(e) => setMbs([...(e.target as HTMLSelectElement).selectedOptions].map((o) => o.value))} aria-label="Mailboxes">{boxes.mailboxes.map((b: any) => <option value={b.id} selected={mbs.includes(b.id)}>{b.name}</option>)}</select>
+        <select multiple onChange={(e) => setMbs([...(e.target as HTMLSelectElement).selectedOptions].map((o) => o.value))} aria-label="Mailboxes">{boxes.mailboxes.map((b) => <option value={b.id} selected={mbs.includes(b.id)}>{b.name}</option>)}</select>
         <button class="btn" type="submit">Create invite link</button>
       </form>
       {link && <p class="notice">Single-use link, valid 7 days. Share it privately: <input class="mono wide" readOnly value={link} onFocus={(e) => (e.target as HTMLInputElement).select()} /></p>}
@@ -137,7 +140,7 @@ function People() {
   );
 }
 
-function Spark({ series, keys }: { series: any[]; keys: [string, string][] }) {
+function Spark({ series, keys }: { series: HourRates[]; keys: [keyof HourRates, string][] }) {
   const w = 600, h = 120;
   const max = Math.max(1, ...series.flatMap((s) => keys.map(([k]) => s[k])));
   const x = (i: number) => (series.length < 2 ? 0 : (i / (series.length - 1)) * w);
@@ -186,13 +189,13 @@ function Rates() {
         <Spark series={r.series} keys={[["inbound", "#2456d6"], ["outbound", "#1f9d6b"], ["rejected", "#d6452f"]]} />
         {r.totals.rejected > 0 && <p class="small">Rejected: {Object.entries(r.totals.rejected_by_reason).filter(([, n]) => n).map(([k, n]) => `${k.replace("_", " ")} ${n}`).join(", ")}</p>}
         <h3>Busiest by <select value={by} onChange={(e) => setBy((e.target as HTMLSelectElement).value)}>{RATE_DIMENSIONS.map((b) => <option>{b}</option>)}</select></h3>
-        <table class="grid"><thead><tr><th>{by}</th><th>In</th><th>Out</th></tr></thead><tbody>{(r.top ?? []).slice(0, 15).map((t: any) => <tr><td>{t.key}</td><td>{num(t.inbound)}</td><td>{num(t.outbound)}</td></tr>)}</tbody></table>
+        <table class="grid"><thead><tr><th>{by}</th><th>In</th><th>Out</th></tr></thead><tbody>{(r.top ?? []).slice(0, 15).map((t) => <tr><td>{t.key}</td><td>{num(t.inbound)}</td><td>{num(t.outbound)}</td></tr>)}</tbody></table>
       </div>
       <div class="card">
         <h2>Limits</h2>
-        {l.paused.length > 0 && (<><h3>Paused senders</h3><table class="grid"><tbody>{l.paused.map((p: any) => <tr class="bad"><td><b>{p.key}</b></td><td>{p.reason}</td><td>{when(p.at)}</td><td><button class="btn small" onClick={() => change(() => call("resume_sender", { key: p.key }), "Resumed", reloadL)}>Resume</button></td></tr>)}</tbody></table></>)}
+        {l.paused.length > 0 && (<><h3>Paused senders</h3><table class="grid"><tbody>{l.paused.map((p) => <tr class="bad"><td><b>{p.key}</b></td><td>{p.reason}</td><td>{when(p.at)}</td><td><button class="btn small" onClick={() => change(() => call("resume_sender", { key: p.key }), "Resumed", reloadL)}>Resume</button></td></tr>)}</tbody></table></>)}
         <table class="grid"><thead><tr><th>Direction</th><th>Level</th><th>Key</th><th>Per minute</th><th>Per day</th><th>Usage</th></tr></thead><tbody>
-          {[...l.defaults, ...l.overrides].map((x: any) => <tr><td>{x.direction}</td><td>{x.level}</td><td>{x.key === "*" ? <span class="muted">each</span> : x.key}</td><td>{num(x.per_minute)}</td><td>{num(x.per_day)}</td><td class="small muted">{x.usage ? `${x.usage.minute ?? 0}/min, ${x.usage.day ?? 0}/day` : x.source ?? ""}</td></tr>)}
+          {[...l.defaults, ...l.overrides].map((x) => <tr><td>{x.direction}</td><td>{x.level}</td><td>{x.key === "*" ? <span class="muted">each</span> : x.key}</td><td>{num(x.per_minute)}</td><td>{num(x.per_day)}</td><td class="small muted">{"source" in x ? x.source : x.usage ? `${x.usage.minute}/min, ${x.usage.day}/day` : ""}</td></tr>)}
         </tbody></table>
         <form class="inline" onSubmit={setLimit}>
           <select value={dir} onChange={(e) => setDir((e.target as HTMLSelectElement).value)}>{LIMIT_DIRECTIONS.map((d) => <option>{d}</option>)}</select>
@@ -214,7 +217,7 @@ function Costs() {
   useEffect(() => { if (c?.budget) { setBudget(c.budget.monthly_usd ?? 0); setWarnAt(c.budget.warn_at ?? 0.8); } }, [c]);
   if (!c) return <div class="loading">Loading…</div>;
   const b = c.budget;
-  const products = (c.modelled.products as any[]).filter((p) => p.qty > 0 || p.modelled_usd > 0);
+  const products = c.modelled.products.filter((p) => p.qty > 0 || p.modelled_usd > 0);
   return (
     <>
       <div class="card">
@@ -231,13 +234,13 @@ function Costs() {
           <tr><td>Workers Paid plan</td><td /><td /><td /><td>{usd(c.modelled.fixed_usd)}</td><td>{usd(c.modelled.fixed_usd)}</td></tr>
           {products.map((p) => <tr><td>{p.description} <span class="muted small">{p.meter}</span> <a class="small" href={p.source} target="_blank" rel="noreferrer">price</a></td><td>{num(p.qty)}</td><td>{num(p.included)}</td><td class="small">{usd(p.unit_usd * 1_000_000)}/M</td><td>{usd(p.modelled_usd)}</td><td>{usd(p.projected_usd)}</td></tr>)}
         </tbody></table>
-        {c.reconciliation.some((r: any) => r.flagged) && <p class="warn">The model and the bill disagree for {c.reconciliation.filter((r: any) => r.flagged).map((r: any) => `${r.product} (model ${usd(r.modelled_usd)}, billed ${usd(r.billed_usd)})`).join(", ")}. The bill is right; the model may need updating.</p>}
+        {c.reconciliation.some((r) => r.flagged) && <p class="warn">The model and the bill disagree for {c.reconciliation.filter((r) => r.flagged).map((r) => `${r.product} (model ${usd(r.modelled_usd)}, billed ${usd(r.billed_usd)})`).join(", ")}. The bill is right; the model may need updating.</p>}
         <p class="muted small">Prices checked {c.model.checked}. {c.model.notes.join(" ")}</p>
       </div>
       {c.top_drivers_week.length > 0 && (
         <div class="card"><h2>What cost the most this week</h2>
           <table class="grid"><thead><tr><th>What</th><th>Cost beyond the included amounts</th><th>Usage</th></tr></thead><tbody>
-            {c.top_drivers_week.map((d: any) => <tr><td>{d.kind} <b>{d.id}</b></td><td>{usd(d.marginal_usd)}</td><td class="small muted">{Object.entries(d.qty).map(([k, v]) => `${k} ${num(v as number)}`).join(", ")}</td></tr>)}
+            {c.top_drivers_week.map((d) => <tr><td>{d.kind} <b>{d.id}</b></td><td>{usd(d.marginal_usd)}</td><td class="small muted">{Object.entries(d.qty).map(([k, v]) => `${k} ${num(v)}`).join(", ")}</td></tr>)}
           </tbody></table>
         </div>
       )}
@@ -266,7 +269,7 @@ function Filters() {
       <h2>Block and allow lists</h2>
       <p class="muted small">Checked before anything else when mail arrives. Allow wins over block.</p>
       <table class="grid"><thead><tr><th /><th>Match</th><th>Value</th><th>Hits</th><th>Note</th><th /></tr></thead><tbody>
-        {f.filters.map((x: any) => <tr><td><span class={`chip ${x.action === "block" ? "bad" : "good"}`}>{x.action}</span></td><td>{x.match}</td><td><b>{x.value}</b></td><td>{x.hits}</td><td>{x.note}</td><td><button class="btn small subtle" onClick={() => change(() => call("delete_filter", { id: x.id }), "Removed", reload)}>Remove</button></td></tr>)}
+        {f.filters.map((x) => <tr><td><span class={`chip ${x.action === "block" ? "bad" : "good"}`}>{x.action}</span></td><td>{x.match}</td><td><b>{x.value}</b></td><td>{x.hits}</td><td>{x.note}</td><td><button class="btn small subtle" onClick={() => change(() => call("delete_filter", { id: x.id }), "Removed", reload)}>Remove</button></td></tr>)}
       </tbody></table>
       <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("create_filter", { action, match, value }), "Added", reload).then(() => setValue("")); }}>
         <select value={action} onChange={(e) => setAction((e.target as HTMLSelectElement).value)}><option>block</option><option>allow</option></select>
@@ -283,7 +286,7 @@ function Settings() {
   const [sub, reloadSub] = useOp("get_subetha");
   if (!s || !sub) return <div class="loading">Loading…</div>;
   const set = (patch: Record<string, unknown>) => change(() => call("update_settings", patch), "Saved", reload);
-  const aiFeatures: [string, string][] = [["assistant", "Rule assistant and AI review"], ["classify", "Classify mail for rules"], ["summarize", "Summaries"], ["spam", "Spam scoring"], ["semantic_search", "Semantic search"]];
+  const aiFeatures: [AiFeature, string][] = [["assistant", "Rule assistant and AI review"], ["classify", "Classify mail for rules"], ["summarize", "Summaries"], ["spam", "Spam scoring"], ["semantic_search", "Semantic search"]];
   return (
     <>
       <div class="card">
@@ -298,14 +301,14 @@ function Settings() {
         <label class="row"><input type="checkbox" disabled={!s.redact_cards} checked={s.redact_keep_original} onChange={(e) => set({ redact_keep_original: (e.target as HTMLInputElement).checked })} /> Keep the unredacted original (readable only by admins, and audited)</label>
         <h3>AI features</h3>
         <p class="muted small">Off unless you turn them on. Message text sent to the model is marked as untrusted, and every feature counts toward the budget.</p>
-        {aiFeatures.map(([f, label]) => <label class="row"><input type="checkbox" disabled={!s.ai_available} checked={(s.ai_features ?? []).includes(f)} onChange={(e) => set({ ai_features: (e.target as HTMLInputElement).checked ? [...(s.ai_features ?? []), f] : (s.ai_features ?? []).filter((x: string) => x !== f) })} /> {label}</label>)}
+        {aiFeatures.map(([f, label]) => <label class="row"><input type="checkbox" disabled={!s.ai_available} checked={(s.ai_features ?? []).includes(f)} onChange={(e) => set({ ai_features: (e.target as HTMLInputElement).checked ? [...(s.ai_features ?? []), f] : (s.ai_features ?? []).filter((x) => x !== f) })} /> {label}</label>)}
         <label class="row">Seconds to undo a send <input type="number" min={0} max={30} value={s.undo_send_seconds} onChange={(e) => set({ undo_send_seconds: +(e.target as HTMLInputElement).value })} /></label>
       </div>
       <div class="card">
         <h2>SubEtha</h2>
         <p class="small">Relay: <b>{sub.base_url || "not set"}</b> · publishing {sub.publishing}</p>
         <p class="small">Webhook for SubEtha to call: <code>{sub.inbound_webhook.url}</code> · signing secret {sub.inbound_webhook.secret}</p>
-        {sub.mirrors.length > 0 && <p class="small">Mirrored to Chat: {sub.mirrors.map((m: any) => m.topic).join(", ")}</p>}
+        {sub.mirrors.length > 0 && <p class="small">Mirrored to Chat: {sub.mirrors.map((m) => m.topic).join(", ")}</p>}
         <details><summary>Configuration</summary><pre class="code">{JSON.stringify(sub, null, 2)}</pre><p class="muted small">Change with <code>set_subetha</code> and <code>create_mirror</code> through the API or MCP.</p></details>
         <button class="btn small" onClick={reloadSub}>Refresh</button>
       </div>
@@ -319,13 +322,13 @@ function Settings() {
 
 function Audit() {
   const [action, setAction] = useState("");
-  const [entries, setEntries] = useState<any[] | null>(null);
+  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   useEffect(() => { call("list_audit", action ? { action } : {}).then((r) => { setEntries(r.entries); setCursor(r.next_cursor); }); }, [action, listVersion.value]);
   if (!entries) return <div class="loading">Loading…</div>;
   return (
     <div class="card">
-      <div class="toolbar"><h2>Audit log</h2><span class="spacer" /><input value={action} onChange={(e) => setAction((e.target as HTMLInputElement).value)} placeholder="Filter by action, e.g. rule. or limit." /></div>
+      <div class="toolbar"><h2>Audit log</h2><span class="spacer" /><input value={action} onChange={(e) => setAction((e.target as HTMLInputElement).value)} placeholder="Filter by action, e.g. limit.set or rule.*" /></div>
       <table class="grid"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>
         {entries.map((e) => <tr><td class="small">{new Date(e.at).toLocaleString()}</td><td>{e.actor}{e.credential_id && <div class="muted small">{e.credential_id}</div>}</td><td><code>{e.action}</code></td><td class="small">{e.target}</td><td class="small mono">{Object.keys(e.detail).length ? JSON.stringify(e.detail) : ""}</td></tr>)}
       </tbody></table>

@@ -1,20 +1,21 @@
 // SubEtha settings and mirrors (PLAN §11).
-import type { MirrorSource } from "@cloudmail/spec";
+import type { Mirror, MirrorSource, Settings } from "@cloudmail/spec";
 import { requireMailbox, requireThread } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { sendableAddresses } from "../send.ts";
-import { getSettings, putSettings, type Settings } from "../settings.ts";
+import { getSettings, putSettings } from "../settings.ts";
 import { CHANNEL_RE, chatTopic, WORKSPACE_RE } from "../subetha.ts";
 import { newId } from "../util.ts";
 import type { Handlers } from "./types.ts";
 
+const withTopic = (m: Omit<Mirror, "topic">): Mirror => ({ ...m, topic: chatTopic(m.workspace, m.channel) });
 const isAdmin = (role: string) => role === "owner" || role === "admin";
 
 export const subethaHandlers: Handlers = {
   async get_subetha(ctx) {
     const s = await getSettings(ctx);
-    const mirrors = await ctx.db.all("SELECT * FROM mirrors ORDER BY created_at DESC");
+    const mirrors = (await ctx.db.all<Omit<Mirror, "topic">>("SELECT * FROM mirrors ORDER BY created_at DESC")).map(withTopic);
     return {
       ...s.subetha,
       base_url: ctx.env.SUBETHA_URL || s.subetha.base_url,
@@ -39,9 +40,9 @@ export const subethaHandlers: Handlers = {
 
   async list_mirrors(ctx) {
     const rows = isAdmin(ctx.principal.role)
-      ? await ctx.db.all<{ mailbox_id: string }>("SELECT * FROM mirrors ORDER BY created_at DESC")
-      : await ctx.db.all<{ mailbox_id: string }>("SELECT m.* FROM mirrors m JOIN mailbox_members mm ON mm.mailbox_id = m.mailbox_id WHERE mm.user_id = ? ORDER BY m.created_at DESC", ctx.principal.userId);
-    return { mirrors: rows.map((m) => ({ ...m, topic: chatTopic((m as unknown as { workspace: string }).workspace, (m as unknown as { channel: string }).channel) })) };
+      ? await ctx.db.all<Omit<Mirror, "topic">>("SELECT * FROM mirrors ORDER BY created_at DESC")
+      : await ctx.db.all<Omit<Mirror, "topic">>("SELECT m.* FROM mirrors m JOIN mailbox_members mm ON mm.mailbox_id = m.mailbox_id WHERE mm.user_id = ? ORDER BY m.created_at DESC", ctx.principal.userId);
+    return { mirrors: rows.map(withTopic) };
   },
 
   async create_mirror(ctx, input: { source: MirrorSource; source_id: string; workspace: string; channel: string; reply_from?: string }) {

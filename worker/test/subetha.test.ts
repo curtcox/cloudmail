@@ -51,6 +51,8 @@ describe("SubEtha", () => {
     const { mailbox } = await seed();
     const posts = relay();
     const mirror = await api("alice", "POST", "/v1/integrations/subetha/mirrors", { source: "mailbox", source_id: mailbox, workspace: "@acme", channel: "support" });
+    const { mirrors } = (await api("alice", "GET", "/v1/admin/integrations/subetha")).json;
+    expect(mirrors).toEqual([expect.objectContaining({ id: mirror.json.id, topic: "@acme/c_support" })]);
     expect(mirror.json.topic).toBe("@acme/c_support");
     const first = eml({ subject: "Help please", text: "My order is late", messageId: "q1@sender.test" });
     await deliver(first.raw);

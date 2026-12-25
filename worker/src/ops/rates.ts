@@ -1,6 +1,6 @@
 // Rate monitoring and throttling (PLAN §8): rates by hour and dimension, limits in effect, paused
 // senders, the audit log.
-import { LIMIT_DIRECTIONS, OUTBOX_STATUSES, type LimitDirection, type OutboxStatus, type RateDimension } from "@cloudmail/spec";
+import { LIMIT_DIRECTIONS, OUTBOX_STATUSES, type LimitDirection, type Limits, type RateDimension, type Rates } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { DEFAULT_LIMITS, bucketName, limitFor, peekBucket, type Direction, type Level } from "../limits.ts";
@@ -55,7 +55,7 @@ export const rateHandlers: Handlers = {
         bounce_rate: sent ? ev("hard_bounce") / sent : 0, complaint_rate: sent ? ev("complaint") / sent : 0,
         thresholds: { bounce_rate: REPUTATION.bounceRate, complaint_rate: REPUTATION.complaintRate, min_sends: REPUTATION.minSends },
       },
-      outbox: Object.fromEntries(OUTBOX_STATUSES.filter((s): s is Exclude<OutboxStatus, "sent" | "cancelled"> => s !== "sent" && s !== "cancelled").map((s) => [s, outbox.find((o) => o.status === s)?.n ?? 0])),
+      outbox: Object.fromEntries(OUTBOX_STATUSES.filter((s) => s !== "sent" && s !== "cancelled").map((s) => [s, outbox.find((o) => o.status === s)?.n ?? 0])) as Rates["outbox"],
       ...(input.by ? { by: input.by, top } : {}),
     };
   },
@@ -66,7 +66,7 @@ export const rateHandlers: Handlers = {
     for (const direction of LIMIT_DIRECTIONS) {
       for (const [level, def] of Object.entries(DEFAULT_LIMITS[direction]) as [Level, { per_minute: number; per_day: number }][]) {
         const levelRow = rows.find((r) => r.direction === direction && r.level === level && r.key === "*");
-        effective.push({ direction, level, key: "*", per_minute: levelRow?.per_minute ?? def.per_minute, per_day: levelRow?.per_day ?? def.per_day, source: levelRow ? "set" : "default" });
+        effective.push({ direction, level, key: "*", per_minute: levelRow?.per_minute ?? def.per_minute, per_day: levelRow?.per_day ?? def.per_day, source: levelRow ? "set" as const : "default" as const });
       }
     }
     const specific = [];
@@ -75,7 +75,7 @@ export const rateHandlers: Handlers = {
       specific.push({ ...r, usage });
     }
     const global = await peekBucket(ctx, "outbound", "global", "*").catch(() => null);
-    const paused = await ctx.db.all("SELECT key, reason, at FROM paused ORDER BY at DESC");
+    const paused = await ctx.db.all<Limits["paused"][number]>("SELECT key, reason, at FROM paused ORDER BY at DESC");
     return { defaults: effective, overrides: specific, global_outbound_usage: global, paused };
   },
 

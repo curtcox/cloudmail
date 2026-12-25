@@ -1,15 +1,6 @@
 // DNS health for a mail domain (PLAN §8), over DNS-over-HTTPS so it works from a Worker.
+import type { DnsReport } from "@cloudmail/spec";
 import { providerFetch } from "./http.ts";
-
-export interface DnsReport {
-  mx: string[];
-  mx_cloudflare: boolean;
-  spf: string | null;
-  dmarc: string | null;
-  sending_spf: boolean;
-  sending_dkim: boolean;
-  problems: string[];
-}
 
 async function txt(name: string, type: "TXT" | "MX" | "CNAME" = "TXT"): Promise<string[]> {
   const r = await providerFetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`, { headers: { accept: "application/dns-json" } });

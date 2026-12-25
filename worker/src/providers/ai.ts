@@ -1,12 +1,12 @@
 // AI providers (PLAN §7.4): Workers AI through the binding (no keys stored), a deterministic stub for
 // local mode and tests, or none. Every call is capped, metered and budget-checked, and features are
 // opt-in per instance (settings.ai_features).
+import type { AiFeature } from "@cloudmail/spec";
 import { assertSpendAllowed } from "../budget.ts";
 import type { Svc } from "../db.ts";
 import { ApiError } from "../errors.ts";
-import { getSettings, type Settings } from "../settings.ts";
+import { getSettings } from "../settings.ts";
 
-export type AiFeature = Settings["ai_features"][number];
 
 export interface AiRequest { system: string; prompt: string; maxTokens: number; feature: AiFeature }
 export interface AiProvider { name: string; model: string; complete(svc: Svc, req: AiRequest): Promise<string> }

@@ -1,25 +1,7 @@
+import type { Settings } from "@cloudmail/spec";
 import type { Svc } from "./db.ts";
 import { isTest } from "./env.ts";
 import { parseJson } from "./util.ts";
-
-export interface Settings {
-  dmarc_reject: boolean;
-  spf_fail_label: string;
-  max_inbound_bytes: number;
-  blocked_extensions: string[];
-  ai_features: ("assistant" | "classify" | "summarize" | "semantic_search" | "spam")[];
-  spam_label: string;
-  undo_send_seconds: number;
-  budget: { monthly_usd: number; warn_at: number; reserve_sends_per_day: number };
-  subetha: { base_url: string; events_topic: string; inbound: { topic: string; from: string; to: string[] }[] };
-  setup_complete: boolean;
-  /** Replace card numbers in inbound mail before it is stored, indexed or read (PLAN §8). */
-  redact_cards: boolean;
-  /** With redact_cards: keep the unredacted original, readable only by admins signed in as people. */
-  redact_keep_original: boolean;
-  /** Internal: the last budget notice sent, as month:state. */
-  budget_notified: string;
-}
 
 export const DEFAULT_SETTINGS: Settings = {
   dmarc_reject: false,

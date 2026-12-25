@@ -6,6 +6,7 @@ export * from "./instance.ts";
 export * from "./operations.ts";
 export * from "./redact.ts";
 export * from "./reports.ts";
+export * from "./results.ts";
 export * from "./rules.ts";
 export * from "./schema.ts";
 export * from "./search.ts";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { RULE_SCHEMA } from "@cloudmail/spec";
+import { RULE_SCHEMA, type Approval, type OperationResults, type Risk, type RuleDetail as Detail, type RuleDraft, type RuleInfo, type RuleTrace } from "@cloudmail/spec";
 import { call } from "../api.ts";
 import { when } from "../format.ts";
 import { JsonLink } from "../link.tsx";
@@ -17,7 +17,7 @@ export async function process(msg, ctx) {
   return [];
 }`;
 
-function Risks({ risks }: { risks: { category: string; severity: string; detail: string; source: string }[] }) {
+function Risks({ risks }: { risks: Risk[] }) {
   if (!risks?.length) return <p class="muted small">No risks found.</p>;
   return <ul class="risks">{risks.map((r) => <li class={r.severity}><span class="chip">{r.category}</span> {r.detail} <span class="muted small">({r.source})</span></li>)}</ul>;
 }
@@ -30,7 +30,7 @@ function NewRule({ onDone }: { onDone: (id: string) => void }) {
   const [name, setName] = useState("");
   const [manifest, setManifest] = useState("{}");
   const [request, setRequest] = useState("");
-  const [draft, setDraft] = useState<any>(null);
+  const [draft, setDraft] = useState<RuleDraft | null>(null);
   const create = async () => {
     let r;
     if (mode === "function") r = await call("create_function", { name, code, manifest: JSON.parse(manifest || "{}"), mailbox });
@@ -51,7 +51,7 @@ function NewRule({ onDone }: { onDone: (id: string) => void }) {
             <div class="assist">
               {draft.summary && <p><b>{draft.summary}</b></p>}
               {draft.explanation && <p class="muted">{draft.explanation}</p>}
-              {!draft.valid && <p class="warn">The draft isn't valid: {draft.problems.map((p: any) => `${p.path} ${p.message}`).join("; ")}</p>}
+              {!draft.valid && <p class="warn">The draft isn't valid: {draft.problems.map((p) => `${p.path} ${p.message}`).join("; ")}</p>}
               <Risks risks={draft.risks} />
               <p class="muted small">Nothing is saved until you create it. You can edit the JSON first.</p>
               <textarea class="code" rows={10} value={json} onInput={(e) => setJson((e.target as HTMLTextAreaElement).value)} />
@@ -75,16 +75,16 @@ function NewRule({ onDone }: { onDone: (id: string) => void }) {
 }
 
 function RuleDetail({ id }: { id: string }) {
-  const [r, setR] = useState<any>(null);
-  const [trace, setTrace] = useState<any[]>([]);
-  const [dry, setDry] = useState<any>(null);
+  const [r, setR] = useState<Detail | null>(null);
+  const [trace, setTrace] = useState<RuleTrace[]>([]);
+  const [dry, setDry] = useState<OperationResults["dry_run_rule"] | null>(null);
   const [busy, setBusy] = useState("");
   const load = async () => { setR(await call("get_rule", { id })); setTrace((await call("rule_trace", { id, limit: 30 })).traces); };
   useEffect(() => { void load(); }, [id, listVersion.value]);
   if (!r) return <div class="loading">Loading…</div>;
   const act = async (label: string, f: () => Promise<unknown>) => { setBusy(label); try { await f(); await load(); } finally { setBusy(""); } };
   const goLive = () => act("live", async () => {
-    const dests: string[] = r.destinations;
+    const dests = r.destinations;
     let confirm: string[] = [];
     if (dests.length) {
       const typed = prompt(`This sends mail or data out of your account. Type every destination to confirm, separated by commas:\n\n${dests.join("\n")}`);
@@ -106,7 +106,7 @@ function RuleDetail({ id }: { id: string }) {
         {r.state !== "shadow" && <button class="btn" disabled={!!busy} onClick={() => act("shadow", () => call("set_rule_state", { id, state: "shadow" }))}>Shadow</button>}
         {r.state !== "live" && <button class="btn primary" disabled={!!busy || !r.review?.current} title={r.review?.current ? "" : "Review this version first"} onClick={goLive}>Go live</button>}
         {(r.state === "live" || r.state === "shadow") && <button class="btn" disabled={!!busy} onClick={() => act("pause", () => call("set_rule_state", { id, state: "paused" }))}>Pause</button>}
-        <button class="btn" disabled={!!busy} onClick={() => act("undo", async () => { const p = await call("undo_rule", { id }, { dryRun: true }); const n = Object.values(p.reverted as Record<string, number>).reduce((a, b) => a + b, 0); if (n && confirm(`Undo ${n} change${n === 1 ? "" : "s"} from the last 7 days?`)) { await call("undo_rule", { id }); toast("Undone"); refreshSidebar(); } else if (!n) toast("Nothing to undo"); })}>Undo…</button>
+        <button class="btn" disabled={!!busy} onClick={() => act("undo", async () => { const p = await call("undo_rule", { id }, { dryRun: true }); const n = Object.values(p.reverted ?? {}).reduce((a, b) => a + b, 0); if (n && confirm(`Undo ${n} change${n === 1 ? "" : "s"} from the last 7 days?`)) { await call("undo_rule", { id }); toast("Undone"); refreshSidebar(); } else if (!n) toast("Nothing to undo"); })}>Undo…</button>
         <span class="spacer" />
         <button class="btn subtle" onClick={async () => { if (confirm("Delete this rule? Its traces are kept.")) { await call("delete_rule", { id }); go({ view: "rules", id: null }); listVersion.value++; } }}>Delete</button>
       </div>
@@ -121,7 +121,7 @@ function RuleDetail({ id }: { id: string }) {
         <section><h3>Dry run</h3>
           <p>Of {dry.scanned} messages in {dry.days} days, it would match <b>{dry.matched}</b> (about {dry.per_day} a day): {Object.entries(dry.counts).map(([k, v]) => `${k} ${v}`).join(", ") || "no actions"}.</p>
           <Risks risks={dry.risks} />
-          {dry.samples.length > 0 && <table class="grid"><thead><tr><th>From</th><th>Subject</th><th>Would</th></tr></thead><tbody>{dry.samples.map((s: any) => <tr><td>{s.from}</td><td>{s.subject}</td><td>{s.actions.join(", ")}</td></tr>)}</tbody></table>}
+          {dry.samples.length > 0 && <table class="grid"><thead><tr><th>From</th><th>Subject</th><th>Would</th></tr></thead><tbody>{dry.samples.map((s) => <tr><td>{s.from}</td><td>{s.subject}</td><td>{s.actions.join(", ")}</td></tr>)}</tbody></table>}
         </section>
       )}
       {r.kind === "rule" ? <details><summary>Rule JSON</summary><pre class="code">{JSON.stringify(r.rule, null, 2)}</pre></details> : <details><summary>Code and manifest</summary><pre class="code">{r.code}</pre><pre class="code">{JSON.stringify(r.manifest, null, 2)}</pre></details>}
@@ -129,7 +129,7 @@ function RuleDetail({ id }: { id: string }) {
         {trace.length === 0 ? <p class="muted small">Nothing yet.</p> : (
           <table class="grid"><thead><tr><th>When</th><th>Message</th><th>Result</th></tr></thead><tbody>
             {trace.map((t) => <tr class={t.error ? "bad" : ""}><td>{when(t.at)}</td><td>{t.subject} <span class="muted small">{t.from}</span></td>
-              <td>{t.error ? <span class="warn">{t.error}</span> : t.actions.map((a: any) => <span class={`chip ${a.applied ? "" : "muted"}`} title={a.reason ?? ""}>{Object.keys(a.action)[0]}{a.applied ? "" : t.shadow ? " (shadow)" : " ✕"}</span>)}{t.undone && <span class="chip">undone</span>}</td></tr>)}
+              <td>{t.error ? <span class="warn">{t.error}</span> : t.actions.map((a) => <span class={`chip ${a.applied ? "" : "muted"}`} title={a.reason ?? ""}>{Object.keys(a.action)[0]}{a.applied ? "" : t.shadow ? " (shadow)" : " ✕"}</span>)}{t.undone && <span class="chip">undone</span>}</td></tr>)}
           </tbody></table>
         )}
       </section>
@@ -138,7 +138,7 @@ function RuleDetail({ id }: { id: string }) {
 }
 
 export function Rules({ id }: { id: string | null }) {
-  const [rules, setRules] = useState<any[] | null>(null);
+  const [rules, setRules] = useState<RuleInfo[] | null>(null);
   const [creating, setCreating] = useState(false);
   useEffect(() => { call("list_rules").then((r) => setRules(r.rules)); }, [listVersion.value, id]);
   return (
@@ -163,7 +163,7 @@ export function Rules({ id }: { id: string | null }) {
 }
 
 export function Approvals() {
-  const [items, setItems] = useState<any[] | null>(null);
+  const [items, setItems] = useState<Approval[] | null>(null);
   useEffect(() => { call("list_approvals").then((r) => setItems(r.approvals)); }, [listVersion.value]);
   const decide = async (id: string, approve: boolean) => { await call("decide_approval", { id, approve }); toast(approve ? "Approved" : "Denied"); listVersion.value++; void refreshSidebar(); };
   if (!items) return <div class="loading">Loading…</div>;
@@ -174,7 +174,7 @@ export function Approvals() {
       {items.length === 0 ? <p class="empty">Nothing waiting.</p> : items.map((a) => (
         <div class="card approval">
           <h3>{a.kind === "send" ? `Send “${a.summary.subject || "(no subject)"}”` : `Turn on rule “${a.summary.name}”`}</h3>
-          {a.kind === "send" ? (<><p><b>From</b> {a.summary.from} <b>to</b> {a.summary.to.join(", ")}</p><p class="muted small">Why held: {a.summary.reason}</p><pre class="plain">{a.summary.preview}</pre></>) : (<><p>{a.summary.summary}</p>{a.summary.destinations.length > 0 && <p><b>Reaches:</b> {a.summary.destinations.join(", ")}</p>}{a.summary.risks.length > 0 && <ul class="risks">{a.summary.risks.map((r: string) => <li class="warn">{r}</li>)}</ul>}</>)}
+          {a.kind === "send" ? (<><p><b>From</b> {a.summary.from} <b>to</b> {a.summary.to.join(", ")}</p><p class="muted small">Why held: {a.summary.reason}</p><pre class="plain">{a.summary.preview}</pre></>) : (<><p>{a.summary.summary}</p>{a.summary.destinations.length > 0 && <p><b>Reaches:</b> {a.summary.destinations.join(", ")}</p>}{a.summary.risks.length > 0 && <ul class="risks">{a.summary.risks.map((r) => <li class="warn">{r}</li>)}</ul>}</>)}
           <p class="muted small">Requested by {a.credential_name ?? a.requested_by} · {when(a.created_at)} · expires {when(a.expires_at)}</p>
           <div class="actions"><button class="btn primary" onClick={() => decide(a.id, true)}>Approve</button><button class="btn" onClick={() => decide(a.id, false)}>Deny</button></div>
         </div>

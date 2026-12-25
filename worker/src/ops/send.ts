@@ -1,5 +1,5 @@
 // Drafts, sending, the outbox, undo send and approvals (PLAN §5, §6).
-import { isCancellable, type OutboxStatus } from "@cloudmail/spec";
+import { isCancellable, type Approval, type DraftFields, type OutboxStatus } from "@cloudmail/spec";
 import { requireHuman, requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
@@ -14,7 +14,6 @@ import { cursorWhere, paginate } from "./mail.ts";
 import { applyRuleState } from "./rules.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
-interface DraftFields { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; html?: string; in_reply_to?: string; forward_of?: string; mailbox?: string }
 interface DraftRow { id: string; mailbox_id: string; user_id: string; thread_id: string | null; json: string; created_at: number; updated_at: number }
 
 const draftOut = (d: DraftRow) => ({ id: d.id, mailbox_id: d.mailbox_id, thread_id: d.thread_id, ...parseJson<DraftFields>(d.json, {}), created_at: d.created_at, updated_at: d.updated_at });
@@ -159,9 +158,9 @@ export const sendHandlers: Handlers = {
 
   async list_approvals(ctx, input: { status?: string }) {
     await ctx.db.run("UPDATE approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", ctx.now);
-    const rows = await ctx.db.all<{ id: string; kind: string; target_id: string; summary_json: string; requested_by: string; status: string; note: string; created_at: number; expires_at: number; decided_at: number | null }>(
+    const rows = await ctx.db.all<{ id: string; kind: Approval["kind"]; target_id: string; summary_json: string | undefined; requested_by: string; credential_name: string | null; status: Approval["status"]; note: string; created_at: number; expires_at: number; decided_at: number | null }>(
       "SELECT a.*, c.name AS credential_name FROM approvals a LEFT JOIN credentials c ON c.id = a.requested_by WHERE a.user_id = ? AND a.status = ? ORDER BY a.created_at DESC LIMIT 200", ctx.principal.userId, input.status ?? "pending");
-    return { approvals: rows.map((a) => ({ ...a, summary: parseJson(a.summary_json, {}), summary_json: undefined })) };
+    return { approvals: rows.map((a) => ({ ...a, summary: parseJson<unknown>(a.summary_json, {}), summary_json: undefined }) as Approval) };
   },
 
   async decide_approval(ctx, input: { id: string; approve: boolean; note?: string }) {

@@ -1,9 +1,8 @@
 // Modelled cost from meters and costs.yaml (PLAN §9).
+import type { ProductCost } from "@cloudmail/spec";
 import model from "./costs.generated.json" with { type: "json" };
 import type { Svc } from "./db.ts";
 import { DAY, monthOf } from "./util.ts";
-
-export interface ProductCost { meter: string; product: string; description: string; qty: number; included: number; unit_usd: number; modelled_usd: number; projected_qty: number; projected_usd: number; source: string }
 
 export const COST_MODEL = model as {
   version: number; currency: string; checked: string;
