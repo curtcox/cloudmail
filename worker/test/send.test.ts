@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { api, deliver, eml, seed, svc, testEnv } from "./helpers.ts";
 import { processOutbound } from "../src/send.ts";
 import { handleSendEvent } from "../src/outbound.ts";
+import { sendEvent } from "./send-events.ts";
 
 const captured = async (outboxId: string) => (await testEnv.MAIL.get(`capture/${outboxId}.eml`))?.text();
 
@@ -123,6 +124,51 @@ describe("sending", () => {
     const blocked = await api("alice", "POST", "/v1/send", { to: ["new@other.test"], text: "x" });
     expect(blocked.status).toBe(403);
     expect(blocked.json.error.reason).toBe("sender_paused");
+  });
+
+  describe("Cloudflare's published event envelope", () => {
+    const sent = async (to: string) => (await api("alice", "POST", "/v1/send", { to: [to], subject: "Private subject", text: "x", undo_seconds: 0 })).json.id as string;
+    const handle = (short: Parameters<typeof sendEvent>[0], id: string, recipient: string, payload = {}) => handleSendEvent(svc(), sendEvent(short, { messageId: `capture-${id}`, recipient, ...payload }));
+    const events = async () => (await testEnv.DB.prepare("SELECT outbox_id, recipient, from_addr, type, detail_json FROM send_events ORDER BY id").all<any>()).results;
+    const suppressions = async () => (await testEnv.DB.prepare("SELECT address, reason, source, expires_at - created_at AS ms FROM suppressions ORDER BY address").all<any>()).results;
+    const DAY = 86_400_000;
+
+    it.each([
+      ["delivered", {}, "delivered", []],
+      ["deferred", {}, "deferred", []],
+      ["failed", {}, "failed", []],
+      ["rejected", {}, "rejected", []],
+      ["bounced", {}, "hard_bounce", [{ address: "carol@other.test", reason: "hard_bounce", source: "alice@example.com", ms: 7 * DAY }]],
+      ["bounced", { bounce: { type: "soft", classification: "temporary_failure", reason: "mailbox full" } }, "soft_bounce", [{ address: "carol@other.test", reason: "soft_bounce", source: "alice@example.com", ms: DAY }]],
+      ["complained", {}, "complaint", [{ address: "carol@other.test", reason: "complaint", source: "alice@example.com", ms: null }]],
+    ] as const)("records message.%s %j as %s", async (short, payload, type, suppressed) => {
+      await seed();
+      const id = await sent("carol@other.test");
+      await handle(short, id, "Carol@other.test", payload);
+      const [event] = await events();
+      expect(event).toMatchObject({ outbox_id: id, recipient: "carol@other.test", from_addr: "alice@example.com", type });
+      expect(event.detail_json).not.toContain("subject");
+      expect(await suppressions()).toEqual(suppressed);
+    });
+
+    it("ignores event types it does not know", async () => {
+      await seed();
+      for (const type of ["cf.email.sending.message.opened", "cf.email.sending.message.constructor"]) await handleSendEvent(svc(), { ...sendEvent("delivered"), type });
+      expect(await events()).toEqual([]);
+    });
+
+    it("counts a repeated event once towards the bounce rate", async () => {
+      await seed();
+      const now = Date.now();
+      await testEnv.DB.batch(Array.from({ length: 20 }, (_, i) => testEnv.DB.prepare("INSERT INTO contacts (address, sent_count, last_sent_at) VALUES (?, 1, ?)").bind(`r${i}@other.test`, now)));
+      const ids: string[] = [];
+      for (let i = 0; i < 20; i++) ids.push(await sent(`r${i}@other.test`));
+      const paused = async () => (await testEnv.DB.prepare("SELECT key FROM paused").all()).results;
+      for (let i = 0; i < 3; i++) await handle("bounced", ids[0]!, "r0@other.test");
+      expect(await paused()).toEqual([]);
+      await handle("bounced", ids[1]!, "r1@other.test");
+      expect(await paused()).toEqual([{ key: "address:alice@example.com" }]);
+    });
   });
 
   it("keeps drafts per person", async () => {
