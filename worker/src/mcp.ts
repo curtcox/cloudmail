@@ -3,12 +3,12 @@
 // and run through the same runOperation as REST, so checks and audit are identical.
 import { OPERATIONS, OPERATION_BY_NAME, SPEC_VERSION, type Operation } from "@cloudmail/spec";
 import type { Hono } from "hono";
-import type { AppEnv } from "./app.ts";
-import { runOperation } from "./app.ts";
 import type { Principal } from "./auth/principal.ts";
 import { authenticate } from "./auth/session.ts";
 import { withSvc } from "./db.ts";
+import type { AppEnv } from "./env.ts";
 import { toApiError } from "./errors.ts";
+import { runOperation } from "./ops/run.ts";
 
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 

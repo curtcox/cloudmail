@@ -2,6 +2,7 @@
 // notices, expiry and retention.
 import { budgetStatus, notifyBudget } from "./budget.ts";
 import type { Svc } from "./db.ts";
+import { deleteMessageRows } from "./mail/store.ts";
 import { snapshotCosts } from "./ops/costs.ts";
 import { cloudflareApi } from "./providers/cloudflare.ts";
 
@@ -33,7 +34,6 @@ export async function runCron(svc: Svc, _at: number): Promise<void> {
 
 /** Mailboxes with retention_days > 0 lose trashed and spam mail older than that. */
 async function applyMailboxRetention(svc: Svc) {
-  const { deleteMessageRows } = await import("./mail/store.ts");
   const boxes = await svc.db.all<{ id: string; retention_days: number }>("SELECT id, retention_days FROM mailboxes WHERE retention_days > 0");
   for (const b of boxes) {
     const old = await svc.db.all<{ id: string }>("SELECT id FROM messages WHERE mailbox_id = ? AND (trashed = 1 OR spam = 1) AND received_at < ? LIMIT 500", b.id, svc.now - b.retention_days * DAY);

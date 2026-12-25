@@ -1,6 +1,10 @@
 import { applyD1Migrations, env, type D1Migration } from "cloudflare:test";
 import { beforeEach } from "vitest";
+import { interceptJobs } from "../src/queue.ts";
 import { clearSettingsCache } from "../src/settings.ts";
+import { runInline } from "./inline-queues.ts";
+
+interceptJobs(runInline);
 
 const e = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migration[] };
 await applyD1Migrations(e.DB, e.TEST_MIGRATIONS);

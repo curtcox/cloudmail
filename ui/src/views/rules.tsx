@@ -1,11 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { RULE_SCHEMA } from "@cloudmail/spec";
 import { call } from "../api.ts";
+import { when } from "../format.ts";
 import { JsonLink } from "../link.tsx";
-import { refreshSidebar } from "../app.tsx";
+import { refreshSidebar } from "../sidebar.ts";
 import { go } from "../router.ts";
 import { listVersion, mailboxes, me, toast } from "../state.ts";
-import { when } from "./mail.tsx";
 
 const STATES: Record<string, string> = { draft: "Draft: does nothing", shadow: "Shadow: logs what it would do", live: "Live", paused: "Paused" };
 const RULE_TEMPLATE = JSON.stringify({ name: "Receipts", match: { all: [{ subject: { regex: "receipt|invoice" } }, { known_contact: false }] }, actions: [{ label: "Receipts" }, { archive: true }] }, null, 2);

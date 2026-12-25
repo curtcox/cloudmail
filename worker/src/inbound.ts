@@ -12,7 +12,8 @@ import { resolveAddress, type Route } from "./pipeline/addresses.ts";
 import { runAutomations, runRouteFunction } from "./pipeline/automations.ts";
 import { mirrorsFor } from "./subetha.ts";
 import { matchFilters, senderIp } from "./pipeline/filters.ts";
-import { enqueueTask, publishEvent } from "./events.ts";
+import { publishEvent } from "./events.ts";
+import { enqueue } from "./queue.ts";
 import { getSettings } from "./settings.ts";
 import { domainOf, newId, sha256Hex } from "./util.ts";
 
@@ -63,8 +64,7 @@ export async function handleEmail(svc: Svc, message: IncomingEmail): Promise<Ema
   const rawKey = settings.redact_cards ? `incoming/${newId("in")}` : `raw/${await sha256Hex(bytes)}`;
   await r2Put(svc, rawKey, bytes, { httpMetadata: { contentType: "message/rfc822" } });
   const job: InboundJob = { kind: "inbound", rawKey, envelopeFrom: sender, recipient: message.to.toLowerCase(), addressId: addr.id, size: bytes.byteLength, receivedAt: svc.now };
-  if (svc.env.SYNC_QUEUES === "1") await processInbound(svc, job);
-  else { await svc.env.INBOUND.send(job); svc.meter.add("queues.operations", 3); }
+  await enqueue(svc, "INBOUND", job);
   return { action: "accepted", queued: true, forwarded };
 }
 
@@ -146,7 +146,7 @@ async function deliverToMailbox(svc: Svc, mailboxId: string, parsed: ParsedMail,
   const facts: MailFacts = factsOf(parsed, job.recipient, job.size, job.receivedAt, { labels: flags.labels, knownContact: !!known });
   const result = await runAutomations(svc, { id: stored.id, threadId: stored.threadId, mailboxId, facts, parsed, recipient: job.recipient, rawKey: job.rawKey, size: job.size, receivedAt: job.receivedAt });
   notify(svc, { type: "message.received", mailbox: mailboxId, id: stored.id, thread_id: stored.threadId, archived: result.archived });
-  for (const mirrorId of await mirrorsFor(svc, mailboxId, stored.id, stored.threadId)) await enqueueTask(svc, { kind: "mirror", mirrorId, messageId: stored.id });
+  for (const mirrorId of await mirrorsFor(svc, mailboxId, stored.id, stored.threadId)) await enqueue(svc, "TASKS", { kind: "mirror", mirrorId, messageId: stored.id });
   await publishEvent(svc, { kind: "event", event: { type: "message.received", mailbox: mailboxId, message_id: stored.id, thread_id: stored.threadId, from: parsed.from, subject: parsed.subject.slice(0, 200) } });
   return { mailboxId, stored };
 }

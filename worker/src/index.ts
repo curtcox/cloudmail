@@ -4,6 +4,7 @@ import { withSvc } from "./db.ts";
 import type { Env, InboundJob, OutboundJob, TaskJob } from "./env.ts";
 import { health } from "./health.ts";
 import { emailFromCloudflare, handleEmail, processInbound } from "./inbound.ts";
+import { processOutbound } from "./send.ts";
 import { runTask } from "./tasks.ts";
 import { runCron } from "./cron.ts";
 
@@ -34,7 +35,7 @@ export default {
           const body = msg.body as { kind?: string };
           if (batch.queue.includes("send-events")) await runTask(svc, { kind: "send_event", event: msg.body as Record<string, unknown> });
           else if (body.kind === "inbound") await processInbound(svc, msg.body as InboundJob);
-          else if (body.kind === "send") { const { processOutbound } = await import("./send.ts"); await processOutbound(svc, msg.body as OutboundJob, msg); }
+          else if (body.kind === "send") await processOutbound(svc, msg.body as OutboundJob, msg);
           else await runTask(svc, msg.body as TaskJob);
           msg.ack();
         } catch (e) {

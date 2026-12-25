@@ -6,10 +6,12 @@ import { r2Get } from "../db.ts";
 import { notify } from "../durable/hub.ts";
 import { ApiError } from "../errors.ts";
 import { deleteMessageRows, loadBody } from "../mail/store.ts";
-import { checkSend, enqueueOutbound, normalizeRecipients, queueSend, sendableAddresses, type Compose } from "../send.ts";
+import { enqueue } from "../queue.ts";
+import { checkSend, normalizeRecipients, queueSend, sendableAddresses, type Compose } from "../send.ts";
 import { getSettings } from "../settings.ts";
 import { bareAddress, newId, parseJson } from "../util.ts";
 import { cursorWhere, paginate } from "./mail.ts";
+import { applyRuleState } from "./rules.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
 interface DraftFields { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; html?: string; in_reply_to?: string; forward_of?: string; mailbox?: string }
@@ -174,14 +176,13 @@ export const sendHandlers: Handlers = {
       if (ob) {
         if (input.approve) {
           await ctx.db.batch([["UPDATE outbox SET status = 'queued', send_after = ?, updated_at = ? WHERE id = ?", [ctx.now, ctx.now, a.target_id]], ["UPDATE messages SET status = 'queued' WHERE id = ?", [ob.message_id]]]);
-          await enqueueOutbound(ctx, a.target_id, 0);
+          await enqueue(ctx, "OUTBOUND", { kind: "send", outboxId: a.target_id });
         } else {
           await ctx.db.batch([["UPDATE outbox SET status = 'cancelled', updated_at = ? WHERE id = ?", [ctx.now, a.target_id]], ["UPDATE messages SET status = 'cancelled' WHERE id = ?", [ob.message_id]]]);
         }
         notify(ctx, { type: "outbox.changed", mailbox: ob.mailbox_id, id: a.target_id });
       }
     } else if (a.kind === "rule_enable" && input.approve) {
-      const { applyRuleState } = await import("./rules.ts");
       await applyRuleState(ctx, a.target_id, "live", parseJson<{ version?: number }>(a.summary_json, {}).version);
     }
     await audit(ctx, ctx.principal, input.approve ? "approval.approve" : "approval.deny", a.id, { kind: a.kind, target: a.target_id });

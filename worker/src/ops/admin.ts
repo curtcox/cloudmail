@@ -4,6 +4,7 @@ import { requireHuman } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { cloudflareApi } from "../providers/cloudflare.ts";
+import { checkDomainDns } from "../providers/dns.ts";
 import { getSettings, putSettings, type Settings } from "../settings.ts";
 import { newId, parseJson, randomSecret, sha256Hex } from "../util.ts";
 import type { Handlers, OpCtx } from "./types.ts";
@@ -143,7 +144,6 @@ export const adminHandlers: Handlers = {
   async check_domain(ctx, input: { id: string }) {
     const d = await ctx.db.first<{ name: string; zone_id: string | null }>("SELECT name, zone_id FROM domains WHERE id = ?", input.id);
     if (!d) throw new ApiError("not_found", "no such domain");
-    const { checkDomainDns } = await import("../providers/dns.ts");
     const dns = await checkDomainDns(d.name);
     let routing = dns.mx_cloudflare ? "mx_ok" : "mx_missing";
     let sending = dns.sending_dkim ? "dkim_ok" : "not_onboarded";

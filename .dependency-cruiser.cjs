@@ -37,7 +37,7 @@ module.exports = {
       to: { pathNot: "^worker/src/vendor" },
     },
     {
-      // Circular dependency check is skipped per ^arch-tools-decide (15 existing internal cycles).
+      // Circular dependency check is skipped per ^arch-tools-decide ; there have been none since ^import-cycles.
       name: "no-circular",
       severity: "ignore",
       from: {},

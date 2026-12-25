@@ -2,7 +2,7 @@
 // and tests turn an undeclared check into an internal error, so every test here would also fail.
 import { describe, expect, it } from "vitest";
 import { OPERATION_BY_NAME } from "@cloudmail/spec";
-import { runOperation } from "../src/app.ts";
+import { runOperation } from "../src/ops/run.ts";
 import { rolePrincipal } from "../src/auth/principal.ts";
 import { api, deliver, eml, seed, svc } from "./helpers.ts";
 

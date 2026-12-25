@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { parseProblemReports, type Role } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { withSvc, type Svc } from "../db.ts";
-import { isLocal, type Env } from "../env.ts";
+import { isLocal, type AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { newId, parseJson, sha256Hex } from "../util.ts";
 import { oidcClient } from "./dba.ts";
@@ -19,7 +19,7 @@ function page(title: string, body: string, status = 200) {
     { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
-export function registerAuthRoutes(app: Hono<{ Bindings: Env }>) {
+export function registerAuthRoutes(app: Hono<AppEnv>) {
   app.get("/auth/config", (c) => c.json({ environment: c.env.ENVIRONMENT, signin: isLocal(c.env) ? ["local", "dba"] : ["dba"], issuer: c.env.DBA_ISSUER ?? "https://devicebasedauth.org", problem_reports: parseProblemReports(c.env.PROBLEM_REPORTS) }));
 
   app.get("/auth/signin", (c) =>

@@ -12,6 +12,7 @@ import { buildMime, newMessageId } from "./mail/mime.ts";
 import { formatAddress, type ParsedMail } from "./mail/parse.ts";
 import { loadBody, storeMessage } from "./mail/store.ts";
 import { publishEvent } from "./events.ts";
+import { enqueue } from "./queue.ts";
 import { routesToMailbox } from "./pipeline/addresses.ts";
 import { emailProvider } from "./providers/email.ts";
 import { bareAddress, domainOf, newId, parseJson } from "./util.ts";
@@ -128,17 +129,10 @@ export async function queueSend(svc: Svc, c: Compose, opts: QueueOpts): Promise<
       approvalId, opts.userId, outboxId, JSON.stringify({ from: c.from, to: recipients, subject: c.subject, preview: c.text.slice(0, 500), reason: opts.holdReason ?? "agent send" }), opts.credentialId ?? opts.userId, svc.now, svc.now + 3 * 86_400_000);
     await publishEvent(svc, { kind: "event", event: { type: "approval.pending", mailbox: c.mailboxId, approval_id: approvalId, subject: c.subject } });
   } else {
-    await enqueueOutbound(svc, outboxId, opts.undoSeconds);
+    await enqueue(svc, "OUTBOUND", { kind: "send", outboxId }, opts.undoSeconds);
   }
   notify(svc, { type: "outbox.changed", mailbox: c.mailboxId, id: outboxId, status });
   return { outboxId, messageId: stored.id, threadId: stored.threadId, status, sendAfter, approvalId };
-}
-
-export async function enqueueOutbound(svc: Svc, outboxId: string, delaySeconds: number) {
-  const job: OutboundJob = { kind: "send", outboxId };
-  if (svc.env.SYNC_QUEUES === "1") { if (delaySeconds === 0) await processOutbound(svc, job); return; }
-  svc.meter.add("queues.operations", 3);
-  await svc.env.OUTBOUND.send(job, { delaySeconds });
 }
 
 interface OutboxRow { id: string; message_id: string; mailbox_id: string; user_id: string; credential_id: string | null; from_addr: string; recipients_json: string; status: OutboxStatus; origin: string; send_after: number; attempts: number }
@@ -185,8 +179,7 @@ export async function processOutbound(svc: Svc, job: OutboundJob, msg?: { retry(
   const giveUp = result.permanent || ob.attempts + 1 >= 6;
   if (!giveUp) {
     await svc.db.run("UPDATE outbox SET status = 'queued', last_error = ?, send_after = ?, updated_at = ? WHERE id = ?", `${result.code}: ${result.message}`.slice(0, 500), svc.now + (result.retryAfterS ?? 60) * 1000, svc.now, ob.id);
-    if (msg) msg.retry({ delaySeconds: result.retryAfterS ?? 60 });
-    else if (svc.env.SYNC_QUEUES !== "1") await svc.env.OUTBOUND.send({ kind: "send", outboxId: ob.id }, { delaySeconds: result.retryAfterS ?? 60 });
+    msg?.retry({ delaySeconds: result.retryAfterS ?? 60 });
     return;
   }
   await svc.db.batch([

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPERATION_BY_NAME } from "@cloudmail/spec";
-import { runOperation } from "../src/app.ts";
+import { runOperation } from "../src/ops/run.ts";
 import { rolePrincipal } from "../src/auth/principal.ts";
 import { makeSvc } from "../src/db.ts";
 import { emailProvider } from "../src/providers/email.ts";

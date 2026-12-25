@@ -1,24 +1,16 @@
 import { isCancellable } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call, fetchText } from "../api.ts";
+import { size, when } from "../format.ts";
 import { FileLink } from "../link.tsx";
 import { config, inlineProxiedImages, send } from "../transport.ts";
-import { refreshSidebar } from "../app.tsx";
+import { refreshSidebar } from "../sidebar.ts";
 import { go, href, lastList, type Route } from "../router.ts";
 import { replyInit } from "../reply.ts";
 import { composeState, listVersion, mailboxes, toast } from "../state.ts";
 
 export interface ThreadRow { id: string; mailbox_id: string; subject: string; snippet: string; last_at: number; messages: number; unread: number; starred: boolean; has_attachments: boolean; participants: string[]; labels: string[]; latest_message_id: string }
 interface Msg { id: string; thread_id: string; mailbox_id: string; direction: string; from: { address: string; name: string }; to: string[]; cc: string[]; reply_to: string | null; subject: string; date: number; text: string; has_html: boolean; unread: boolean; starred: boolean; labels: string[]; attachments: { index: number; filename: string; size: number; url: string }[]; auth: Record<string, string>; status: string }
-
-export function when(ms: number): string {
-  const d = new Date(ms);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { month: "short", day: "numeric" });
-  return d.toLocaleDateString();
-}
-export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 type MailRoute = Extract<Route, { view: "mail" }>;
 

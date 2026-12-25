@@ -1,11 +1,10 @@
 // Routes that are not operations: live events, the image proxy, local-mode helpers, discovery.
 import type { Hono } from "hono";
 import { OPERATIONS } from "@cloudmail/spec";
-import type { AppEnv } from "./app.ts";
 import { authenticate } from "./auth/session.ts";
 import { mailboxesFor } from "./access.ts";
 import { withSvc, type Svc } from "./db.ts";
-import { isLocal } from "./env.ts";
+import { isLocal, type AppEnv } from "./env.ts";
 import { hubStub } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
 import { handleEmail } from "./inbound.ts";
@@ -13,6 +12,7 @@ import { isPrivateHost, verifyProxy } from "./mail/html.ts";
 import { providerFetch } from "./providers/http.ts";
 import type { OpCtx } from "./ops/types.ts";
 import { instanceSecret } from "./secrets.ts";
+import { handleSubethaInbound } from "./subetha.ts";
 
 const IMAGE_MAX = 5_000_000;
 
@@ -58,7 +58,6 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
     withSvc(c.env, c.executionCtx, async (svc) => {
       const body = await c.req.text();
       if (body.length > 256 * 1024) throw new ApiError("too_large", "SubEtha deliveries are at most 256 KB");
-      const { handleSubethaInbound } = await import("./subetha.ts");
       return c.json(await handleSubethaInbound(svc, body, c.req.header("x-subetha-signature") ?? null));
     }, { feature: "subetha.inbound" }),
   );

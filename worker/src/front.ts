@@ -4,13 +4,14 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { OPERATION_BY_NAME, type FrontBinding, type FrontResult, type Health, type PrincipalAssertion } from "@cloudmail/spec";
 import { mailboxesFor } from "./access.ts";
-import { createApp, runOperation } from "./app.ts";
+import { createApp } from "./app.ts";
 import { isFronted, principalFromAssertion } from "./auth/fronted.ts";
 import { withSvc, type Svc } from "./db.ts";
 import { hubStub } from "./durable/hub.ts";
 import type { Env } from "./env.ts";
 import { health } from "./health.ts";
 import { ApiError, toApiError } from "./errors.ts";
+import { runOperation } from "./ops/run.ts";
 import type { OpCtx } from "./ops/types.ts";
 import { imageProxy } from "./routes.ts";
 

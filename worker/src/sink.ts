@@ -4,6 +4,7 @@
 import type { SinkRecord } from "@cloudmail/spec";
 import type { Svc } from "./db.ts";
 import type { Env } from "./env.ts";
+import { enqueue } from "./queue.ts";
 
 export function sinkKind(env: Env): "queue" | "service" | null {
   if (!env.EVENTS) return null;
@@ -13,8 +14,7 @@ export function sinkKind(env: Env): "queue" | "service" | null {
 /** Queue records for the sink, if one is bound. Never fails the caller. */
 export async function toSink(svc: Svc, records: SinkRecord[]): Promise<void> {
   if (!records.length || !sinkKind(svc.env)) return;
-  const { enqueueTask } = await import("./events.ts");
-  await enqueueTask(svc, { kind: "sink", records }).catch((e) => console.error("event sink: enqueue failed", e));
+  await enqueue(svc, "TASKS", { kind: "sink", records }).catch((e) => console.error("event sink: enqueue failed", e));
 }
 
 /** Hand records to the sink; throws so the TASKS queue retries. */

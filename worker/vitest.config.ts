@@ -12,7 +12,7 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          // Tests run queue work inline (SYNC_QUEUES), so nothing consumes these in the background.
+          // Tests run queue work inline (test/inline-queues.ts), so nothing consumes these in the background.
           queueProducers: {
             INBOUND: { queueName: "cloudmail-test-unconsumed" },
             OUTBOUND: { queueName: "cloudmail-test-unconsumed" },
@@ -21,7 +21,6 @@ export default defineConfig(async () => {
           bindings: {
             TEST_MIGRATIONS: migrations,
             ENVIRONMENT: "test",
-            SYNC_QUEUES: "1",
             SUBETHA_TOKEN: "test-subetha-token",
             SUBETHA_WEBHOOK_SECRET: "test-subetha-secret",
             PUBLIC_URL: "https://mail.test",

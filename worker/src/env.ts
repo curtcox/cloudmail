@@ -49,9 +49,10 @@ export interface Env {
   EVENTS_KIND?: "queue" | "service" | string;
   /** Internal: the principal a Front.request call asserted (never a binding or variable). */
   FRONT_PRINCIPAL?: import("./auth/principal.ts").Principal;
-  /** Test only: lets tests run queue consumers synchronously. */
-  SYNC_QUEUES?: string;
 }
+
+/** What Hono routes are typed with. */
+export type AppEnv = { Bindings: Env };
 
 /** Local dev or unit-test environment (relaxed auth helpers, strict internal assertions). */
 export const isLocal = (env: Pick<Env, "ENVIRONMENT">): boolean => env.ENVIRONMENT === "local" || env.ENVIRONMENT === "test";

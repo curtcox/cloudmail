@@ -97,8 +97,10 @@ From an audit on 2026-12-24.
 
 - [x] Update the packages with open security alerts ^dep-alerts who:claude needs:ts done:2026-12-24
   hono 4.13.28 (the one alert in code the Worker ships, in an adapter cloudmail does not use) and, for the UI build, node-html-parser 9 under vite-prerender-plugin, which brings patched css-what and domutils. `pnpm audit` still names "cli": it mistakes the workspace folder cli/ for an unrelated npm package.
-- [ ] Break the 15 import cycles in worker/src and ui/src ^import-cycles who:claude needs:ts
-  docs/arch-tools-proposal.md lists them; ^arch-tools-decide left them unchecked because they existed. In the Worker they come from running tasks inline in local mode, and are hidden behind `await import()`; app.ts holds runOperation and AppEnv, which its own route files need; in the UI, views import refreshSidebar from app.tsx.
+- [x] Break the 15 import cycles in worker/src and ui/src ^import-cycles who:claude needs:ts done:2026-12-24
+  docs/arch-tools-proposal.md lists them; ^arch-tools-decide left them unchecked because they existed. All jobs now go through enqueue() in worker/src/queue.ts, which meters them. The test-only SYNC_QUEUES variable and its branches are gone: the tests install their own inline runner (worker/test/inline-queues.ts). runOperation is in worker/src/ops/run.ts, and refreshSidebar and the date and size formats have their own files in ui/src. The `await import()` calls that hid cycles are plain imports. pnpm check and pnpm e2e pass.
+- [ ] Should `pnpm check` fail on a new import cycle? ^cycle-check who:curt needs:decide after:import-cycles
+  ^arch-tools-decide chose to skip cycles while 15 existed. There are none now, so it is one word in .dependency-cruiser.cjs: `severity: "error"` on no-circular.
 - [ ] One constant for a day, an hour and a minute in worker/src ^time-constants who:claude needs:ts
 - [ ] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts
   `call()` returns `any`, so a handler can rename a field without any UI view failing to typecheck. Derive the result types from the handlers rather than writing them a second time.

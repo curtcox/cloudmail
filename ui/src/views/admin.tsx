@@ -1,10 +1,10 @@
 import { LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type Route } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
+import { when } from "../format.ts";
 import { FileLink } from "../link.tsx";
-import { refreshSidebar } from "../app.tsx";
+import { refreshSidebar } from "../sidebar.ts";
 import { listVersion, toast } from "../state.ts";
-import { when } from "./mail.tsx";
 
 const usd = (n: number | null | undefined) => (n == null ? "—" : n < 0.01 && n > 0 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 const pct = (n: number) => `${(n * 100).toFixed(2)}%`;

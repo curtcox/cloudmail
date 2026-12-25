@@ -5,16 +5,10 @@ import { Compose } from "./views/compose.tsx";
 import { Mail, Drafts, Outbox } from "./views/mail.tsx";
 import { Approvals, Rules } from "./views/rules.tsx";
 import { configureReports, openReport, reporting } from "./problems.ts";
+import { refreshSidebar } from "./sidebar.ts";
 import { ADMIN_TABS, go, href, lastList, route } from "./router.ts";
 import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
 import { config, followEvents, send } from "./transport.ts";
-
-export async function refreshSidebar() {
-  const [mb, lb, ap] = await Promise.all([call("list_mailboxes", {}, { quiet: true }), call("list_labels", {}, { quiet: true }), call("list_approvals", {}, { quiet: true }).catch(() => ({ approvals: [] }))]);
-  mailboxes.value = mb.mailboxes;
-  labels.value = lb.labels;
-  pendingApprovals.value = ap.approvals.length;
-}
 
 /** Shown signed in or not, and only when the operator (or the host page) set where reports go. */
 function ReportButton() {

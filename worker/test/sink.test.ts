@@ -47,9 +47,6 @@ describe("event sink", () => {
     const plain = makeSvc(env as never, () => {});
     await audit(plain, null, "test.none");
     const { svc } = withSink("service", true);
-    // Inline (SYNC_QUEUES) runs log the failure; the TASKS queue consumer gets an error and retries.
-    await expect(runTask(svc, { kind: "sink", records: [] })).resolves.toBeUndefined();
-    const queued = makeSvc({ ...env, SYNC_QUEUES: "0", EVENTS: { async record() { throw new Error("down"); } }, EVENTS_KIND: "service" } as never, () => {});
-    await expect(runTask(queued, { kind: "sink", records: [{ id: "aud_1", kind: "audit", at: 1, actor: "system", credential_id: null, action: "x", target: "", detail: {} }] })).rejects.toThrow(/sink/);
+    await expect(runTask(svc, { kind: "sink", records: [{ id: "aud_1", kind: "audit", at: 1, actor: "system", credential_id: null, action: "x", target: "", detail: {} }] })).rejects.toThrow(/sink/);
   });
 });
