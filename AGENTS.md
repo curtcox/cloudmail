@@ -82,6 +82,8 @@ and read what would have been sent at `/dev/outbox`.
   entry points go through `withSvc()` in `worker/src/db.ts` (checked by `pnpm run lint`, which
   forbids metering `workers.requests` directly outside `worker/src/db.ts`). Environment checks
   use `isLocal`/`isTest`/`isProduction` from `worker/src/env.ts` (also checked by `pnpm run lint`).
+- **No import cycles**, type-only and dynamic imports included: move what both modules need into a
+  third one. Checked by `pnpm run check:boundaries`.
 - **Queue work** goes through `enqueue()` in `worker/src/queue.ts`, which meters it. Tests run jobs
   inline through `worker/test/inline-queues.ts`; `worker/src` has no test-only branches for queues.
 - **Vendored code** in `worker/src/vendor/devicebasedauth` and `ui/vendor/subetha` is unmodified; see each README.

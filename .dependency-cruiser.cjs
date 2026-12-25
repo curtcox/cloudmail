@@ -37,9 +37,9 @@ module.exports = {
       to: { pathNot: "^worker/src/vendor" },
     },
     {
-      // Circular dependency check is skipped per ^arch-tools-decide ; there have been none since ^import-cycles.
       name: "no-circular",
-      severity: "ignore",
+      comment: "AGENTS.md (No import cycles): move what both modules need into a third one; a type-only or dynamic import still counts.",
+      severity: "error",
       from: {},
       to: { circular: true },
     },
