@@ -91,6 +91,18 @@ The issues above got in because the conventions in AGENTS.md are prose. Find too
   Cloudflare Queue events put messageId, recipient and bounce details in payload. normalizeSendEvent only reads flat event fields, so documented events do not correlate with the outbox or update suppressions. Support the published envelope and test delivery, bounce and complaint fixtures while retaining the legacy flat shape.
   normalizeSendEvent reads the six published cf.email.sending.message.* types from payload, and still reads flat events. A deferral is recorded but suppresses nothing, because Cloudflare is still retrying; a repeated event counts once towards the bounce rate; the subject is not stored. Cloudflare does not say whether payload.messageId is the id send() returned, so ^live-deploy has to confirm it: without a match, recipients are still suppressed but an address is never paused.
 
+## Tech debt
+
+From an audit on 2026-12-24.
+
+- [x] Update the packages with open security alerts ^dep-alerts who:claude needs:ts done:2026-12-24
+  hono 4.13.28 (the one alert in code the Worker ships, in an adapter cloudmail does not use) and, for the UI build, node-html-parser 9 under vite-prerender-plugin, which brings patched css-what and domutils. `pnpm audit` still names "cli": it mistakes the workspace folder cli/ for an unrelated npm package.
+- [ ] Break the 15 import cycles in worker/src and ui/src ^import-cycles who:claude needs:ts
+  docs/arch-tools-proposal.md lists them; ^arch-tools-decide left them unchecked because they existed. In the Worker they come from running tasks inline in local mode, and are hidden behind `await import()`; app.ts holds runOperation and AppEnv, which its own route files need; in the UI, views import refreshSidebar from app.tsx.
+- [ ] One constant for a day, an hour and a minute in worker/src ^time-constants who:claude needs:ts
+- [ ] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts
+  `call()` returns `any`, so a handler can rename a field without any UI view failing to typecheck. Derive the result types from the handlers rather than writing them a second time.
+
 ## Diagnostics
 
 - [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external

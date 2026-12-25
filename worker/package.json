@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@cloudmail/spec": "workspace:*",
-    "hono": "4.13.19",
+    "hono": "4.13.28",
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {

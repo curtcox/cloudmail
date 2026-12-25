@@ -38,6 +38,7 @@
       "sharp"
     ],
     "overrides": {
+      "vite-prerender-plugin>node-html-parser": "^9.0.23",
       "ws@>=8.0.0 <8.23.0": "8.23.0"
     }
   }
