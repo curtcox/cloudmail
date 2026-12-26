@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md). Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last audited:** 2026-12-24
+- **Last audited:** 2026-12-26
 - **Phase:** 0 to 8 are built (PLAN §13). Phase 9 is planned.
 
 - @curt Owner can:decide,review,release,ops
@@ -106,6 +106,24 @@ From an audit on 2026-12-24.
 - [x] Type operation results in the UI instead of `any` ^ui-result-types who:claude needs:ts done:2026-12-24
   OperationResults in spec/src/results.ts says what 41 operations answer. The Worker's handlers and the client (createClient, createFrontClient, the UI's call()) are both checked against it, so renaming a field in one fails to typecheck in the other. An operation not listed still answers `any`.
   It found three defects, now fixed: a domain ready to send never showed as good in *Admin → Domains* (the UI looked for statuses check_domain never sets); mirrored rooms had no name in *Admin → Settings* (get_subetha left out `topic`); and get_settings said "capture" when EMAIL_PROVIDER is unset but the send binding exists.
+
+From an audit on 2026-12-26.
+
+- [ ] Derive each operation's input type from its schema, for the handlers and the clients ^op-input-types who:claude needs:ts
+  Every handler repeats its input by hand (`input: { id: string; ... }`) against `input: any`, and callers pass `Record<string, unknown>`, so neither is checked against spec/src/operations.ts. Make the `s.*` helpers carry the type they describe, derive OperationInputs from the operation list, and use it in Handlers and CallOperation.
+- [ ] A function's manifest can't allow `reply` when it is created ^manifest-reply who:claude needs:ts,tests
+  FunctionManifest and the engine have `reply`, and the UI's placeholder shows it, but create_function's schema refuses it; update_rule takes any manifest unchecked. One MANIFEST_SCHEMA for both, and FunctionManifest derived from it.
+- [ ] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types
+  AI features (a union in results.ts, an array in operations.ts), usage dimensions, and suppression reasons. check-closed-sets.ts doesn't look at JSX, so the filter and invite forms in ui/src/views/admin.tsx write their options out by hand.
+- [ ] Remove code nothing uses, and exports nothing imports ^dead-code who:claude needs:ts
+  From knip and a grep of the tests: dbaEvent, labelNames, auditSend, chunk and others are used nowhere; many more are exported but only used in their own file.
+- [ ] Bring PLAN's "Not built or not yet verified" up to date ^plan-current who:claude needs:docs
+  It still lists the Playwright tests, built on 2026-12-18.
+- [ ] Update packages within their major versions ^dep-minor who:claude needs:ts
+- [ ] Which major package updates to take, and when? ^dep-majors who:curt needs:decide
+  Behind by a major version on 2026-12-26: hono 4 → 5 and preact 10 → 11 (both shipped), vite 7 → 8, vitest 4 → 5, TypeScript 5.9 → 7. @types/node stays at 22 to match the Node the repository supports. No open security alert needs any of them.
+- [ ] Extract the operation-list generator into a shared package? ^op-list-package who:curt needs:decide
+  Asked in curtcox/cloudmail issue 1 for todospace, which copies the pattern until then. ^op-input-types changes the part it would copy.
 
 ## Diagnostics
 
