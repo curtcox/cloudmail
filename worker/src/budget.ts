@@ -11,7 +11,7 @@ import { publishEvent } from "./events.ts";
 import { getSettings, putSettings } from "./settings.ts";
 import { dayOf, monthOf } from "./util.ts";
 
-export type SpendKind = "send" | "ai" | "function";
+type SpendKind = "send" | "ai" | "function";
 
 let cache: { at: number; month: string; used: number } | null = null;
 

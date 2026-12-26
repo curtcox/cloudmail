@@ -16,7 +16,7 @@ async function setIntent(svc: Svc, id: string | undefined, state: "applied" | "f
 }
 
 /** Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature). */
-export async function signWebhook(secret: string, body: string, now = Date.now()) {
+async function signWebhook(secret: string, body: string, now = Date.now()) {
   const id = newId("msg");
   const ts = Math.floor(now / 1000).toString();
   const key = secret.startsWith("whsec_") ? Uint8Array.from(atob(secret.slice(6)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(secret);

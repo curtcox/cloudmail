@@ -8,14 +8,14 @@ export const HTML_CSP = "default-src 'none'; img-src data: 'self'; style-src 'un
 const DROP = ["script", "noscript", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "input", "button", "select", "textarea", "link", "meta", "base", "audio", "video", "source", "track", "template", "portal"];
 const URL_ATTRS = ["href", "src", "action", "formaction", "background", "poster", "xlink:href", "srcset", "lowsrc", "dynsrc", "ping", "data"];
 
-export interface SanitizeOptions {
+interface SanitizeOptions {
   images: boolean;
   /** contentId (without <>) → data: URL */
   cid: Record<string, string>;
   proxy?: (url: string) => Promise<string>;
 }
 
-export interface SanitizeResult { html: string; blockedImages: number }
+interface SanitizeResult { html: string; blockedImages: number }
 
 export async function sanitizeHtml(html: string, opts: SanitizeOptions): Promise<SanitizeResult> {
   // Proxy URLs are signed up front so the rewriter itself can stay synchronous.

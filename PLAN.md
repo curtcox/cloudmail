@@ -20,8 +20,9 @@ the security model is in [docs/security.md](docs/security.md).
   covers it, and the monitors pause a live rule on spikes.
 - **Auth.** Sign-in uses DBA's OIDC flow with the instance host as the client id. People are
   invited with single-use links, not by email address. A production instance can be claimed only
-  by `OWNER_DBA_ACCOUNT`. Online-versus-offline verification follows the vendored verifier's
-  status cache (`DBA_STATUS_TTL`).
+  by `OWNER_DBA_ACCOUNT`. Every request verifies **offline**, not only
+  reads as §5 has it: a revoked credential is refused once the cached status list is refetched,
+  within `DBA_STATUS_TTL` seconds (300 by default). See `^online-verify` in TASKS.md.
 - **SubEtha.** Webhooks into cloudmail are verified with SubEtha's
   `X-SubEtha-Signature: t=…,v1=HMAC-SHA256` scheme. Mailbox events can publish to a topic
   (`settings.subetha.events_topic`).
@@ -34,10 +35,8 @@ the security model is in [docs/security.md](docs/security.md).
 - Not yet run against a real Cloudflare deployment or the live devicebasedauth.org issuer. The
   tests use Miniflare, a stubbed issuer and stubbed providers, and the UI was checked in local
   mode.
-
 - The *cloudmail endpoint* type and contract vectors on the SubEtha side (changes in the SubEtha
   repository).
-- Playwright end-to-end tests (`e2e/`).
 - JMAP and hosted mode (open questions Q6 and Q8).
 
 ## 1. Goals

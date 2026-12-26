@@ -5,7 +5,7 @@ import type { Env } from "./env.ts";
 import { dayOf } from "./util.ts";
 
 export type Param = string | number | null | boolean;
-export type DimKind = Exclude<UsageDimension, "product"> | "mailbox";
+type DimKind = Exclude<UsageDimension, "product"> | "mailbox";
 
 export class Meter {
   private qty = new Map<string, number>();
@@ -94,7 +94,7 @@ export function makeSvc(env: Env, waitUntil: (p: Promise<unknown>) => void): Svc
   return { env, db: new Db(env.DB, meter), meter, now: Date.now(), waitUntil };
 }
 
-export interface WithSvcOpts {
+interface WithSvcOpts {
   /** Await the meter flush before returning (e.g. queue consumers) instead of scheduling it in waitUntil. */
   awaitFlush?: boolean;
   /** Attribute every meter entry on this unit of work to a feature dimension. */

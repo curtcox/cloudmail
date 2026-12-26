@@ -10,7 +10,7 @@ import { DAY, dayOf, monthOf } from "../util.ts";
 import type { Handlers } from "./types.ts";
 
 /** Map Billable Usage product names onto costs.yaml products. */
-export function productKey(name: string): string {
+function productKey(name: string): string {
   const n = name.toLowerCase();
   if (n.includes("durable")) return "durable_objects";
   if (n.includes("d1")) return "d1";

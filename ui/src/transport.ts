@@ -6,7 +6,7 @@
 /** Takes a cloudmail path (`/v1/…`, with any query) and fetch options; returns cloudmail's response. */
 export type Transport = (path: string, init?: RequestInit) => Promise<Response>;
 
-export interface UiConfig {
+interface UiConfig {
   transport: Transport;
   /** Embedded: no sign-in or sign-out, links and images through the transport, path routing. */
   embedded: boolean;

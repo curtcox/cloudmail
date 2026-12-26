@@ -46,7 +46,7 @@ export const formatAddress = (a: { name: string; address: string }) => (a.name ?
 
 const ids = (s: string | undefined) => (s ? [...s.matchAll(/<([^>\s]+)>/g)].map((m) => m[1]!) : []);
 
-export function htmlToText(html: string): string {
+function htmlToText(html: string): string {
   return html
     .replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
@@ -56,7 +56,7 @@ export function htmlToText(html: string): string {
 }
 
 /** spf/dkim/dmarc results from the receiving MTA's Authentication-Results header (the topmost one). */
-export function parseAuthResults(header: string | undefined): ParsedMail["auth"] {
+function parseAuthResults(header: string | undefined): ParsedMail["auth"] {
   if (!header) return {};
   const first = header.split("\n")[0]!;
   const out: ParsedMail["auth"] = {};

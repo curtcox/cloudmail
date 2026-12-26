@@ -117,10 +117,12 @@ From an audit on 2026-12-26.
 - [x] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types done:2026-12-26
   AI_FEATURES and USAGE_DIMENSIONS are in spec, and "owner or admin", written out nine times, is isAdminRole(). check-closed-sets.ts now checks every string list the spec exports, without a list of them to maintain, and `<option>` menus too; it found AUTH_MODES repeated in worker/src/env.ts.
   Events were declared twice and had drifted: sinks got `sender.paused`, but create_webhook refused it. There is one list now, publishEvent() accepts only its types, and admins can subscribe a webhook to `sender.paused`.
-- [ ] Remove code nothing uses, and exports nothing imports ^dead-code who:claude needs:ts
-  From knip and a grep of the tests: dbaEvent, labelNames, auditSend, chunk and others are used nowhere; many more are exported but only used in their own file.
-- [ ] Bring PLAN's "Not built or not yet verified" up to date ^plan-current who:claude needs:docs
-  It still lists the Playwright tests, built on 2026-12-18.
+- [x] Remove code nothing uses, and exports nothing imports ^dead-code who:claude needs:ts done:2026-12-26
+  Dropped `export` from the 87 names used only in their own file, so tsc's noUnusedLocals now sees them; it then named what was dead: dbaEvent, labelNames, auditSend, chunk, currentReport and the Routes component. To look again: `pnpm dlx knip`, with the workaround in docs/arch-tools-proposal.md.
+- [x] Bring PLAN's "Not built or not yet verified" up to date ^plan-current who:claude needs:docs done:2026-12-26
+  Also said plainly, there and in docs/security.md, that a revoked credential works for up to five more minutes.
+- [ ] Should sends and admin changes check a credential online, as PLAN §5 says? ^online-verify who:curt needs:decide
+  As built, every request verifies offline against a status list cached for DBA_STATUS_TTL (300 s by default), so revoking an agent at devicebasedauth.org takes up to five minutes. Options: keep that; check online for those operations, which costs a request each and needs a devicebasedauth.org API key as a new secret; or fetch the status list afresh for those operations, which needs no key. The issuer's event webhook alone is not enough: the verifier remembers pushed revocations per isolate.
 - [ ] Update packages within their major versions ^dep-minor who:claude needs:ts
 - [ ] Which major package updates to take, and when? ^dep-majors who:curt needs:decide
   Behind by a major version on 2026-12-26: hono 4 → 5 and preact 10 → 11 (both shipped), vite 7 → 8, vitest 4 → 5, TypeScript 5.9 → 7. @types/node stays at 22 to match the Node the repository supports. No open security alert needs any of them.

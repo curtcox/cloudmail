@@ -3,10 +3,10 @@ import { r2Get, r2Put, type Svc } from "../db.ts";
 import { DAY, bareAddress, newId, normalizeSubject, parseJson, sha256Hex } from "../util.ts";
 import { snippetOf, type ParsedMail } from "./parse.ts";
 
-export interface StoredAttachment { filename: string; contentType: string; size: number; key: string; contentId: string | null; inline: boolean }
-export interface StoredBody { text: string; html: string | null; attachments: StoredAttachment[] }
+interface StoredAttachment { filename: string; contentType: string; size: number; key: string; contentId: string | null; inline: boolean }
+interface StoredBody { text: string; html: string | null; attachments: StoredAttachment[] }
 
-export interface StoreInput {
+interface StoreInput {
   mailboxId: string;
   direction: "in" | "out";
   parsed: ParsedMail;
@@ -106,10 +106,6 @@ export async function ensureLabel(svc: Svc, mailboxId: string, name: string): Pr
   await svc.db.run("INSERT OR IGNORE INTO labels (id, mailbox_id, name, created_at) VALUES (?, ?, ?, ?)", id, mailboxId, clean, svc.now);
   const again = await svc.db.first<{ id: string }>("SELECT id FROM labels WHERE mailbox_id = ? AND name = ? COLLATE NOCASE", mailboxId, clean);
   return again!.id;
-}
-
-export async function labelNames(svc: Svc, messageId: string): Promise<string[]> {
-  return (await svc.db.all<{ name: string }>("SELECT l.name FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = ?", messageId)).map((r) => r.name);
 }
 
 export async function deleteMessageRows(svc: Svc, ids: string[]) {

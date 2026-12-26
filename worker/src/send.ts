@@ -1,7 +1,6 @@
 // Outbound mail (PLAN §4): compose → checks → stored copy + outbox row → OUTBOUND queue → provider.
 // Used by people and agents (send_message), rule intents (reply, forward), SubEtha and mirrors.
 import { EMAIL_RE, type OutboxStatus, type SendApprovalSummary } from "@cloudmail/spec";
-import { audit } from "./audit.ts";
 import { assertSpendAllowed } from "./budget.ts";
 import { r2Get, r2Put, type Svc } from "./db.ts";
 import type { OutboundJob } from "./env.ts";
@@ -33,7 +32,7 @@ export interface Compose {
   headers?: Record<string, string>;
 }
 
-export interface QueueOpts {
+interface QueueOpts {
   userId: string;
   credentialId: string | null;
   origin: "user" | "rule" | "subetha" | "mirror";
@@ -68,13 +67,13 @@ export async function sendableAddresses(svc: Svc, mailboxId: string): Promise<{ 
   return rows.filter((a) => routesToMailbox(a.routes, mailboxId));
 }
 
-export async function suppressedAmong(svc: Svc, addrs: string[]): Promise<string[]> {
+async function suppressedAmong(svc: Svc, addrs: string[]): Promise<string[]> {
   if (!addrs.length) return [];
   const rows = await svc.db.all<{ address: string }>(`SELECT address FROM suppressions WHERE address IN (${addrs.map(() => "?").join(",")}) AND (expires_at IS NULL OR expires_at > ?)`, ...addrs, svc.now);
   return rows.map((r) => r.address);
 }
 
-export interface Checked { recipients: string[]; limits: LimitCheck }
+interface Checked { recipients: string[]; limits: LimitCheck }
 
 /** Every check a send must pass. With dryRun, rate limits are reported but nothing is taken. */
 export async function checkSend(svc: Svc, c: Compose, opts: { userId: string; credentialId: string | null; dryRun: boolean }): Promise<Checked> {
@@ -194,8 +193,4 @@ export async function processOutbound(svc: Svc, job: OutboundJob, msg?: { retry(
 export async function addSuppression(svc: Svc, address: string, reason: "hard_bounce" | "soft_bounce" | "complaint" | "manual", source: string, expiresAt: number | null) {
   await svc.db.run("INSERT INTO suppressions (id, address, reason, source, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (address) DO UPDATE SET reason = excluded.reason, source = excluded.source, created_at = excluded.created_at, expires_at = excluded.expires_at",
     newId("sp"), address.toLowerCase(), reason, source.slice(0, 200), svc.now, expiresAt);
-}
-
-export async function auditSend(svc: Svc, actor: Parameters<typeof audit>[1], outboxId: string, detail: Record<string, unknown>) {
-  await audit(svc, actor, "message.send", outboxId, detail);
 }

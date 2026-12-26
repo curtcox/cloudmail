@@ -1,6 +1,6 @@
 // Build RFC 5322 messages for sending and for the stored copy of sent mail.
 
-export interface OutgoingMail {
+interface OutgoingMail {
   from: string;
   to: string[];
   cc: string[];
@@ -25,13 +25,13 @@ function b64(bytes: Uint8Array): string {
 }
 
 /** RFC 2047 encoded word when the value is not printable ASCII. */
-export function encodeHeader(value: string): string {
+function encodeHeader(value: string): string {
   if (/^[\x20-\x7e]*$/.test(value)) return value;
   return `=?UTF-8?B?${btoa(String.fromCharCode(...enc.encode(value)))}?=`;
 }
 
 /** Encode display names in an address list while keeping the addresses intact. */
-export function encodeAddress(a: string): string {
+function encodeAddress(a: string): string {
   const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(a);
   if (!m || !m[1]) return a.trim();
   const name = m[1].trim();

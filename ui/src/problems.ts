@@ -30,8 +30,6 @@ export function configureReports(value: unknown): void {
 }
 
 export const openReport = () => void openReportDialog(reporter, dialog);
-/** The report as the dialog would show it now. */
-export const currentReport = () => reporter.build().report;
 
 const templates = OPERATIONS.map((o) => ({ method: o.method as string, path: o.path.replace(/\{(\w+)\}/g, ":$1"), re: new RegExp(`^${o.path.replace(/\{\w+\}/g, "[^/]+")}$`) }))
   .sort((a, b) => a.path.split(":").length - b.path.split(":").length);

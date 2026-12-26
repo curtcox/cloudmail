@@ -3,7 +3,7 @@
 // capture instances. Production refuses capture.
 import { isProduction, type Env } from "../env.ts";
 
-export interface SendRequest {
+interface SendRequest {
   from: { address: string; name: string };
   to: string[];
   cc: string[];
@@ -19,9 +19,9 @@ export interface SendRequest {
   outboxId: string;
 }
 
-export type SendResult = { ok: true; providerId: string } | { ok: false; permanent: boolean; retryAfterS?: number; code: string; message: string };
+type SendResult = { ok: true; providerId: string } | { ok: false; permanent: boolean; retryAfterS?: number; code: string; message: string };
 
-export interface EmailProvider { name: string; send(req: SendRequest): Promise<SendResult> }
+interface EmailProvider { name: string; send(req: SendRequest): Promise<SendResult> }
 
 function classify(e: unknown): SendResult {
   const msg = e instanceof Error ? e.message : String(e);
@@ -31,7 +31,7 @@ function classify(e: unknown): SendResult {
   return { ok: false, permanent, code, message: msg };
 }
 
-export function cloudflareProvider(env: Env): EmailProvider {
+function cloudflareProvider(env: Env): EmailProvider {
   return {
     name: "cloudflare",
     async send(req) {
@@ -51,7 +51,7 @@ export function cloudflareProvider(env: Env): EmailProvider {
   };
 }
 
-export function captureProvider(env: Env): EmailProvider {
+function captureProvider(env: Env): EmailProvider {
   return {
     name: "capture",
     async send(req) {
@@ -82,5 +82,3 @@ export function emailProvider(env: Env): EmailProvider {
   if (emailProviderName(env) === "cloudflare") return cloudflareProvider(env);
   return isProduction(env) ? refusedProvider() : captureProvider(env);
 }
-
-export { classify as classifySendError };

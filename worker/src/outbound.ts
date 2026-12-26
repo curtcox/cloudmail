@@ -42,7 +42,7 @@ function flatType(e: Json): EventType | null {
  * Reads Cloudflare's published envelope, `{ type: "cf.email.sending.message.bounced", payload }`
  * (https://developers.cloudflare.com/queues/event-subscriptions/events-schemas/), or a flat event.
  */
-export function normalizeSendEvent(e: Json): SendEvent {
+function normalizeSendEvent(e: Json): SendEvent {
   const type = text(e, "type");
   const enveloped = type.startsWith(ENVELOPE_PREFIX);
   const fields = enveloped ? object(e.payload) : e;
@@ -74,7 +74,7 @@ export async function handleSendEvent(svc: Svc, event: Json): Promise<void> {
 }
 
 /** Pause an address when its recent bounce or complaint rate is unhealthy. */
-export async function checkReputation(svc: Svc, from: string) {
+async function checkReputation(svc: Svc, from: string) {
   const since = svc.now - REPUTATION.windowMs;
   const sent = await svc.db.first<{ n: number }>("SELECT COALESCE(SUM(json_array_length(recipients_json)), 0) AS n FROM outbox WHERE from_addr = ? AND status = 'sent' AND updated_at >= ?", from, since);
   // Queues deliver at least once: a repeated event counts once.

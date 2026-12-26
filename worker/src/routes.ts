@@ -17,7 +17,7 @@ import { handleSubethaInbound } from "./subetha.ts";
 const IMAGE_MAX = 5_000_000;
 
 /** Pass at most `max` bytes through, then end the stream (and cancel the source). */
-export function capBytes(max: number): TransformStream<Uint8Array, Uint8Array> {
+function capBytes(max: number): TransformStream<Uint8Array, Uint8Array> {
   let seen = 0;
   return new TransformStream({
     transform(chunk, controller) {

@@ -1,5 +1,5 @@
 // Reply, reply-all and forward drafts from a message. Pure, so it can be tested.
-export interface ReplySource { id: string; mailbox_id: string; direction: string; from: { address: string; name: string }; to: string[]; cc: string[]; reply_to: string | null; subject: string; date: number; text: string }
+interface ReplySource { id: string; mailbox_id: string; direction: string; from: { address: string; name: string }; to: string[]; cc: string[]; reply_to: string | null; subject: string; date: number; text: string }
 
 const bare = (a: string) => (/<([^>]+)>/.exec(a)?.[1] ?? a).trim().toLowerCase();
 

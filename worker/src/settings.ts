@@ -3,7 +3,7 @@ import type { Svc } from "./db.ts";
 import { isTest } from "./env.ts";
 import { parseJson } from "./util.ts";
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   dmarc_reject: false,
   spf_fail_label: "",
   max_inbound_bytes: 26_214_400,

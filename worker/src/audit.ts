@@ -2,7 +2,7 @@ import type { Svc } from "./db.ts";
 import type { Principal } from "./auth/principal.ts";
 import { toSink } from "./sink.ts";
 
-export function actorOf(p: Principal | null): string {
+function actorOf(p: Principal | null): string {
   if (!p) return "system";
   return p.credentialId ? `credential:${p.credentialId}` : `user:${p.userId}`;
 }

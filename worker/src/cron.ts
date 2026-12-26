@@ -7,7 +7,7 @@ import { snapshotCosts } from "./ops/costs.ts";
 import { cloudflareApi } from "./providers/cloudflare.ts";
 import { DAY } from "./util.ts";
 
-export const RETENTION = { tracesDays: 90, rejectionsDays: 30, sendEventsDays: 180, intentsDays: 90, auditDays: 400, approvalsDays: 30 };
+const RETENTION = { tracesDays: 90, rejectionsDays: 30, sendEventsDays: 180, intentsDays: 90, auditDays: 400, approvalsDays: 30 };
 
 export async function runCron(svc: Svc, _at: number): Promise<void> {
   const n = svc.now;

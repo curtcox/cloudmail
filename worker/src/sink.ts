@@ -6,7 +6,7 @@ import type { Svc } from "./db.ts";
 import type { Env } from "./env.ts";
 import { enqueue } from "./queue.ts";
 
-export function sinkKind(env: Env): "queue" | "service" | null {
+function sinkKind(env: Env): "queue" | "service" | null {
   if (!env.EVENTS) return null;
   return env.EVENTS_KIND === "service" ? "service" : env.EVENTS_KIND === "queue" ? "queue" : null;
 }

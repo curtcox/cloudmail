@@ -67,9 +67,3 @@ export function normalizeSubject(s: string): string {
   }
   return t.replace(/\s+/g, " ").toLowerCase().slice(0, 300);
 }
-
-export function chunk<T>(xs: T[], n: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
-  return out;
-}

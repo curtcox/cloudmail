@@ -2,8 +2,7 @@ import type { Route } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { parseJson } from "../util.ts";
 
-export type { Route, RouteType } from "@cloudmail/spec";
-export interface AddressRow { id: string; domain_id: string; address: string; routes: string; send_allowed: number; display_name: string; signature: string; enabled: number }
+interface AddressRow { id: string; domain_id: string; address: string; routes: string; send_allowed: number; display_name: string; signature: string; enabled: number }
 
 /** True when an address's stored routes JSON delivers to `mailboxId`. */
 export const routesToMailbox = (routesJson: string, mailboxId: string): boolean =>

@@ -13,7 +13,7 @@ export const COST_MODEL = model as {
   reconcile: { flag_gap_usd: number; flag_gap_fraction: number };
 };
 
-export const fixedMonthly = () => Object.values(COST_MODEL.fixed).reduce((n, f) => n + f.monthly_usd, 0);
+const fixedMonthly = () => Object.values(COST_MODEL.fixed).reduce((n, f) => n + f.monthly_usd, 0);
 const billable = (qty: number, included: number, unit: number) => Math.max(0, qty - included) * unit;
 
 export function monthBounds(month: string) {

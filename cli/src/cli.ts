@@ -9,7 +9,7 @@ import { CloudmailError, createClient, OPERATIONS, OPERATION_BY_NAME, type Opera
 import { createInterface } from "node:readline";
 import { instanceCommand } from "./instance.ts";
 
-export interface Io {
+interface Io {
   env: Record<string, string | undefined>;
   stdout: (s: string) => void;
   stderr: (s: string) => void;

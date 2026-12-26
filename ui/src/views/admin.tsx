@@ -29,10 +29,6 @@ async function change(f: () => Promise<unknown>, done: string, reload: () => voi
 const RECEIVING_OK: ReadonlySet<RoutingStatus> = new Set(["enabled", "mx_ok"]);
 const SENDING_OK: ReadonlySet<SendingStatus> = new Set(["ready", "dkim_ok"]);
 
-function Routes({ routes }: { routes: Route[] }) {
-  return <>{routes.map((r) => <span class="chip">{r.type === "mailbox" ? "→ mailbox" : `${r.type} → ${r.target}`}</span>)}</>;
-}
-
 function Addresses() {
   const [domains, reloadD] = useOp("list_domains", {});
   const [addrs, reloadA] = useOp("list_addresses", {});
@@ -344,5 +340,3 @@ export function Admin({ tab }: { tab: string }) {
   const View = views[tab] ?? Addresses;
   return <section class="admin"><View /></section>;
 }
-
-export { Routes };

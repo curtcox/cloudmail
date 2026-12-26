@@ -113,7 +113,7 @@ function Toasts() {
   );
 }
 
-export const SHORTCUTS: [string, string][] = [["c", "Compose"], ["/", "Search"], ["j / k", "Next / previous conversation"], ["o or Enter", "Open"], ["u", "Back to the list"], ["e", "Archive"], ["#", "Trash"], ["s", "Star"], ["Shift+u", "Mark unread"], ["l", "Label"], ["x", "Select"], ["r / a / f", "Reply / reply all / forward"], ["g i", "Go to inbox"], ["g r", "Go to rules"], ["?", "This help"]];
+const SHORTCUTS: [string, string][] = [["c", "Compose"], ["/", "Search"], ["j / k", "Next / previous conversation"], ["o or Enter", "Open"], ["u", "Back to the list"], ["e", "Archive"], ["#", "Trash"], ["s", "Star"], ["Shift+u", "Mark unread"], ["l", "Label"], ["x", "Select"], ["r / a / f", "Reply / reply all / forward"], ["g i", "Go to inbox"], ["g r", "Go to rules"], ["?", "This help"]];
 
 function Help() {
   if (!showHelp.value) return null;

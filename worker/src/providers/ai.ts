@@ -8,11 +8,11 @@ import { ApiError } from "../errors.ts";
 import { getSettings } from "../settings.ts";
 
 
-export interface AiRequest { system: string; prompt: string; maxTokens: number; feature: AiFeature }
-export interface AiProvider { name: string; model: string; complete(svc: Svc, req: AiRequest): Promise<string> }
+interface AiRequest { system: string; prompt: string; maxTokens: number; feature: AiFeature }
+interface AiProvider { name: string; model: string; complete(svc: Svc, req: AiRequest): Promise<string> }
 
-export const AI_LIMITS = { inputChars: 24_000, maxTokens: 1500 };
-export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const AI_LIMITS = { inputChars: 24_000, maxTokens: 1500 };
+const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 /** Wrap untrusted text so the model treats it as data. */
 export function fence(label: string, text: string): string {
@@ -58,7 +58,7 @@ function stubAi(): AiProvider {
   };
 }
 
-export function aiProvider(svc: Svc): AiProvider | null {
+function aiProvider(svc: Svc): AiProvider | null {
   const p = svc.env.AI_PROVIDER ?? (svc.env.AI ? "workers" : "none");
   if (p === "workers") return workersAi(svc.env.AI_MODEL || DEFAULT_MODEL);
   if (p === "stub") return stubAi();

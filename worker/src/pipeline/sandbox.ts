@@ -23,7 +23,7 @@ export default {
   }
 };`;
 
-export type RunResult = (FunctionResult & { ok: true; ms: number }) | { ok: false; error: string; logs: string[]; ms: number };
+type RunResult = (FunctionResult & { ok: true; ms: number }) | { ok: false; error: string; logs: string[]; ms: number };
 
 export async function runFunction(svc: Svc, codeHash: string, code: string, msg: FunctionMessage, ctx: FunctionContext): Promise<RunResult> {
   const started = Date.now();

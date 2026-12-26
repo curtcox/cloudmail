@@ -2,7 +2,7 @@
 import { parseAge, parseDate, parseQuery, parseSize, type ParsedQuery, type SearchTerm } from "@cloudmail/spec";
 import type { Param } from "../db.ts";
 
-export interface Compiled { where: string; params: Param[]; warnings: string[] }
+interface Compiled { where: string; params: Param[]; warnings: string[] }
 
 const like = (v: string) => `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 const ftsPhrase = (v: string, prefix: boolean) => `"${v.replace(/"/g, '""')}"${prefix ? "*" : ""}`;

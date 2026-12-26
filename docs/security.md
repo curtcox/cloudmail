@@ -149,3 +149,6 @@ webhook is created. Session and invite tokens are stored only as hashes.
   notification as well.
 - Sanitizing HTML is defense in depth, not a guarantee. The sandbox and the frame's policy are
   what keep a missed case contained.
+- Revoking an agent's credential at devicebasedauth.org takes up to five minutes to reach cloudmail,
+  which caches the issuer's revocation list. Removing the person in *Admin → People*, or pausing
+  sending with a limit of 0, takes effect at once.

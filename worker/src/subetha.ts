@@ -11,7 +11,7 @@ import { checkSend, queueSend, sendableAddresses, type Compose } from "./send.ts
 import { getSettings } from "./settings.ts";
 import { bareAddress, hmacSha256, parseJson, safeEqual } from "./util.ts";
 
-export interface Envelope {
+interface Envelope {
   id?: string;
   time?: number;
   event?: string;
@@ -33,7 +33,7 @@ export async function signSubetha(secret: string, body: string, t = Math.floor(D
   return `t=${t},v1=${hex(await hmacSha256(new TextEncoder().encode(secret), `${t}.${body}`))}`;
 }
 
-export async function verifySubetha(secret: string, header: string | null, body: string, now = Date.now(), toleranceS = 300): Promise<boolean> {
+async function verifySubetha(secret: string, header: string | null, body: string, now = Date.now(), toleranceS = 300): Promise<boolean> {
   const parts = Object.fromEntries((header ?? "").split(",").map((kv) => kv.trim().split("=", 2) as [string, string]));
   const t = Number(parts.t);
   if (!parts.v1 || !Number.isFinite(t) || Math.abs(now / 1000 - t) > toleranceS) return false;
@@ -99,7 +99,7 @@ async function mailboxForAddress(svc: Svc, address: string): Promise<string | nu
   return parseJson<{ type: string; target: string }[]>(row.routes, []).find((r) => r.type === "mailbox")?.target ?? null;
 }
 
-export type InboundResult = { status: "sent" | "ignored" | "duplicate"; detail: string; outbox?: string[] };
+type InboundResult = { status: "sent" | "ignored" | "duplicate"; detail: string; outbox?: string[] };
 
 /** A signed delivery from SubEtha: a mirrored room's reply goes out as email; mapped topics become mail. */
 export async function handleSubethaInbound(svc: Svc, rawBody: string, signature: string | null): Promise<InboundResult> {

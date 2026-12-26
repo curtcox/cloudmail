@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { isAdminRole, type DraftFields, type Label, type Mailbox, type Me } from "@cloudmail/spec";
 
-export interface Toast { id: number; text: string; kind: "info" | "error"; action?: { label: string; run: () => void }; ms: number }
+interface Toast { id: number; text: string; kind: "info" | "error"; action?: { label: string; run: () => void }; ms: number }
 
 /** What the compose window opens with; with `draft_id`, it edits that draft. */
 export type ComposeInit = DraftFields & { draft_id?: string };

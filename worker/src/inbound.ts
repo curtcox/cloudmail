@@ -1,14 +1,14 @@
 // Inbound mail (PLAN §4): Email Routing → email() → R2 + queue → processInbound() → pipeline.
-import { redactCardNumbers, type MailFacts } from "@cloudmail/spec";
+import { redactCardNumbers, type MailFacts, type Route } from "@cloudmail/spec";
 import { audit } from "./audit.ts";
 import { r2Get, r2Put, type Svc } from "./db.ts";
-import type { Env, InboundJob } from "./env.ts";
+import type { InboundJob } from "./env.ts";
 import { notify } from "./durable/hub.ts";
 import { takeAll } from "./limits.ts";
 import { buildMime } from "./mail/mime.ts";
 import { factsOf, formatAddress, parseMessage, type ParsedMail } from "./mail/parse.ts";
 import { ensureLabel, storeMessage, type Stored } from "./mail/store.ts";
-import { resolveAddress, type Route } from "./pipeline/addresses.ts";
+import { resolveAddress } from "./pipeline/addresses.ts";
 import { runAutomations, runRouteFunction } from "./pipeline/automations.ts";
 import { mirrorsFor } from "./subetha.ts";
 import { matchFilters, senderIp } from "./pipeline/filters.ts";
@@ -18,9 +18,9 @@ import { getSettings } from "./settings.ts";
 import { domainOf, newId, sha256Hex } from "./util.ts";
 
 /** What email() decided, for tests and logs. */
-export type EmailOutcome = { action: "rejected"; reason: string } | { action: "accepted"; queued: boolean; forwarded: string[] };
+type EmailOutcome = { action: "rejected"; reason: string } | { action: "accepted"; queued: boolean; forwarded: string[] };
 
-export interface IncomingEmail {
+interface IncomingEmail {
   from: string;
   to: string;
   raw: ReadableStream<Uint8Array> | ArrayBuffer | string;
@@ -68,7 +68,7 @@ export async function handleEmail(svc: Svc, message: IncomingEmail): Promise<Ema
   return { action: "accepted", queued: true, forwarded };
 }
 
-export interface Delivery { mailboxId: string; stored: Stored; dropped?: string }
+interface Delivery { mailboxId: string; stored: Stored; dropped?: string }
 
 /** Parse, filter and route one accepted message. Idempotent: redelivery stores no duplicates. */
 export async function processInbound(svc: Svc, job: InboundJob): Promise<Delivery[]> {
@@ -190,5 +190,3 @@ async function redactInbound(svc: Svc, p: ParsedMail, job: InboundJob, keepOrigi
 export function emailFromCloudflare(message: ForwardableEmailMessage): IncomingEmail {
   return { from: message.from, to: message.to, raw: message.raw, rawSize: message.rawSize, headers: message.headers, setReject: (r) => message.setReject(r), forward: (rcpt, h) => message.forward(rcpt, h) };
 }
-
-export type { Env };

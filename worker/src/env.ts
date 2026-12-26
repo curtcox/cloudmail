@@ -68,7 +68,7 @@ export interface SendEmailBinding {
 export interface WorkerLoader {
   get(id: string, getCode: () => Promise<WorkerCode> | WorkerCode): { getEntrypoint(name?: string): Fetcher };
 }
-export interface WorkerCode {
+interface WorkerCode {
   compatibilityDate: string;
   mainModule: string;
   modules: Record<string, string | { js: string } | { text: string } | { json: unknown }>;

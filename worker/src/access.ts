@@ -4,7 +4,7 @@ import type { Scope } from "@cloudmail/spec";
 import { ApiError } from "./errors.ts";
 import type { OpCtx } from "./ops/types.ts";
 
-export interface MailboxRow { id: string; name: string; retention_days: number }
+interface MailboxRow { id: string; name: string; retention_days: number }
 
 export async function mailboxesFor(ctx: OpCtx, scope: Scope): Promise<MailboxRow[]> {
   const rows = await ctx.db.all<MailboxRow>("SELECT m.id, m.name, m.retention_days FROM mailboxes m JOIN mailbox_members mm ON mm.mailbox_id = m.id WHERE mm.user_id = ? ORDER BY m.created_at", ctx.principal.userId);

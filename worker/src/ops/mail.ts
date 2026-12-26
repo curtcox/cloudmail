@@ -26,7 +26,7 @@ export function decodeCursor(c: string | undefined): [number, string] | null {
   throw new ApiError("bad_request", "invalid cursor");
 }
 
-export async function labelsByMessage(ctx: OpCtx, ids: string[]): Promise<Map<string, string[]>> {
+async function labelsByMessage(ctx: OpCtx, ids: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (!ids.length) return out;
   const rows = await ctx.db.all<{ message_id: string; name: string }>(`SELECT ml.message_id, l.name FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id IN (${ids.map(() => "?").join(",")})`, ...ids);
@@ -34,7 +34,7 @@ export async function labelsByMessage(ctx: OpCtx, ids: string[]): Promise<Map<st
   return out;
 }
 
-export function messageSummary(m: MessageRow, labels: string[]) {
+function messageSummary(m: MessageRow, labels: string[]) {
   return {
     id: m.id, thread_id: m.thread_id, mailbox_id: m.mailbox_id, direction: m.direction,
     from: { address: m.from_addr, name: m.from_name }, to: parseJson<string[]>(m.to_json, []), cc: parseJson<string[]>(m.cc_json, []),
@@ -61,7 +61,7 @@ async function fullMessage(ctx: OpCtx, m: MessageRow, labels: string[]) {
   };
 }
 
-export type ModifyInput = Omit<OperationInputs["modify_thread"], "id">;
+type ModifyInput = Omit<OperationInputs["modify_thread"], "id">;
 
 function modifySql(input: ModifyInput) {
   const sets: string[] = [];
@@ -73,7 +73,7 @@ function modifySql(input: ModifyInput) {
   return { sets, params };
 }
 
-export async function applyModify(ctx: OpCtx, rows: Pick<MessageRow, "id" | "mailbox_id">[], input: ModifyInput) {
+async function applyModify(ctx: OpCtx, rows: Pick<MessageRow, "id" | "mailbox_id">[], input: ModifyInput) {
   const { sets, params } = modifySql(input);
   const stmts: [string, (string | number)[]][] = [];
   if (sets.length) for (const r of rows) stmts.push([`UPDATE messages SET ${sets.join(", ")} WHERE id = ?`, [...params, r.id]]);

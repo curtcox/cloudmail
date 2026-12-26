@@ -8,7 +8,7 @@ import { getSettings } from "./settings.ts";
 import { toSink } from "./sink.ts";
 import { newId, parseJson } from "./util.ts";
 
-export type PublishItem =
+type PublishItem =
   | WebhookTask
   | SubethaTask
   | { kind: "event"; event: { type: WebhookEvent; mailbox?: string; [k: string]: unknown } };

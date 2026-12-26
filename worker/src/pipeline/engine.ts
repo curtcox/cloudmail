@@ -32,11 +32,11 @@ export interface MessageCtx {
   receivedAt: number;
 }
 
-export interface Planned { rule: RuleRow; live: boolean; matched: boolean; actions: Action[]; stop: boolean; error?: string; logs?: string[]; ms?: number }
-export interface ActionResult { action: Action; applied: boolean; undo?: Record<string, unknown>; reason?: string; intent?: string }
+interface Planned { rule: RuleRow; live: boolean; matched: boolean; actions: Action[]; stop: boolean; error?: string; logs?: string[]; ms?: number }
+interface ActionResult { action: Action; applied: boolean; undo?: Record<string, unknown>; reason?: string; intent?: string }
 
-export const AI_CATEGORIES = ["personal", "work", "newsletter", "promotion", "receipt", "notification", "social", "travel", "finance", "spam", "other"] as const;
-export const MONITOR = { spikeMin: 200, spikeFactor: 10, errorWindow: 10, errorMax: 5, targetPerHour: 20, irreversiblePerHour: 100, replyEveryMs: 4 * DAY };
+const AI_CATEGORIES = ["personal", "work", "newsletter", "promotion", "receipt", "notification", "social", "travel", "finance", "spam", "other"] as const;
+const MONITOR = { spikeMin: 200, spikeFactor: 10, errorWindow: 10, errorMax: 5, targetPerHour: 20, irreversiblePerHour: 100, replyEveryMs: 4 * DAY };
 
 export const ruleOf = (r: RuleRow): Rule | null => (r.rule_json ? parseJson<Rule | null>(r.rule_json, null) : null);
 export const manifestOf = (r: RuleRow): FunctionManifest => parseJson<FunctionManifest>(r.manifest_json, {});
@@ -58,7 +58,7 @@ async function threadFacts(svc: Svc, m: MessageCtx) {
 }
 
 /** Run a function for a message. Store changes are written only when `persist`. */
-export async function invokeFunction(svc: Svc, rule: RuleRow, m: MessageCtx, persist: boolean) {
+async function invokeFunction(svc: Svc, rule: RuleRow, m: MessageCtx, persist: boolean) {
   try { await assertSpendAllowed(svc, "function"); } catch (e) {
     // Over budget, functions are skipped rather than failed, so they are not paused for it.
     return { ok: true as const, intents: [], logs: [`skipped: ${(e as Error).message}`], ms: 0 };
@@ -142,13 +142,10 @@ export async function plan(svc: Svc, rules: RuleRow[], m: MessageCtx, opts: { ru
   return out;
 }
 
-/** The destination an irreversible action reaches, as it must be confirmed. */
-export const destinationOf = actionDestination;
-
 /** Every destination a rule or function can reach, for review and confirmation. */
 export function destinationsOf(r: RuleRow): string[] {
   const set = new Set<string>();
-  if (r.kind === "rule") for (const a of ruleOf(r)?.actions ?? []) { const d = destinationOf(a); if (d) set.add(d); }
+  if (r.kind === "rule") for (const a of ruleOf(r)?.actions ?? []) { const d = actionDestination(a); if (d) set.add(d); }
   else {
     const m = manifestOf(r);
     for (const d of m.forward_to ?? []) set.add(d.toLowerCase());
@@ -172,7 +169,7 @@ async function ownDomains(svc: Svc): Promise<Set<string>> {
 /** Policy for an irreversible intent: confirmation, manifest, loop guards, volume. Returns a refusal or null. */
 async function policyRefusal(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx): Promise<string | null> {
   const k = actionKind(a);
-  const dest = destinationOf(a);
+  const dest = actionDestination(a);
   if (k === "drop" && rule.scope !== "admin") return "only admin-scope rules may drop mail";
   if (dest && !parseJson<string[]>(rule.confirmed_json, []).includes(dest)) return `destination ${dest} was not confirmed when the rule went live`;
   if (rule.kind === "function" && dest && !destinationsOf(rule).includes(dest)) return `destination ${dest} is not in the function's manifest`;
@@ -293,11 +290,11 @@ async function applyOne(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx, inten
   }
 }
 
-export async function applyAction(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx): Promise<ActionResult> {
+async function applyAction(svc: Svc, rule: RuleRow, a: Action, m: MessageCtx): Promise<ActionResult> {
   const k = actionKind(a);
   if (!IRREVERSIBLE.has(k)) return applyOne(svc, rule, a, m);
   const intentId = newId("in");
-  const target = k === "reply" ? m.facts.from : destinationOf(a) ?? "";
+  const target = k === "reply" ? m.facts.from : actionDestination(a) ?? "";
   await svc.db.run("INSERT INTO intents (id, message_id, rule_id, kind, payload_json, target, state, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)", intentId, m.id, rule.id, k, JSON.stringify(a), target, svc.now);
   const refusal = await policyRefusal(svc, rule, a, m);
   if (refusal) {
@@ -349,7 +346,7 @@ async function monitor(svc: Svc, p: Planned) {
   }
 }
 
-export async function pauseRule(svc: Svc, rule: RuleRow, reason: string) {
+async function pauseRule(svc: Svc, rule: RuleRow, reason: string) {
   const r = await svc.db.run("UPDATE rules SET state = 'paused', paused_reason = ?, state_changed_at = ?, updated_at = ? WHERE id = ? AND state = 'live'", reason, svc.now, svc.now, rule.id);
   if (!r.meta.changes) return;
   rule.state = "paused";

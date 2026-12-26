@@ -5,8 +5,8 @@ import type { InboundJob } from "../env.ts";
 import { factsOf, type ParsedMail } from "../mail/parse.ts";
 import { activeRules, classifyIfNeeded, execute, plan, type MessageCtx, type RuleRow } from "./engine.ts";
 
-export interface AutomationInput { id: string; threadId: string; mailboxId: string; facts: MailFacts; parsed: ParsedMail; recipient: string; rawKey?: string | null; size?: number; receivedAt?: number }
-export interface AutomationResult { archived: boolean }
+interface AutomationInput { id: string; threadId: string; mailboxId: string; facts: MailFacts; parsed: ParsedMail; recipient: string; rawKey?: string | null; size?: number; receivedAt?: number }
+interface AutomationResult { archived: boolean }
 
 /** Run a mailbox's live and shadow rules on a newly delivered message. */
 export async function runAutomations(svc: Svc, m: AutomationInput): Promise<AutomationResult> {

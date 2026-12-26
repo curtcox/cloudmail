@@ -28,7 +28,7 @@ export function parseJsonc(text: string): unknown {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
 }
 
-export function readInstance(file: string): Instance {
+function readInstance(file: string): Instance {
   let value: unknown;
   try { value = parseJsonc(readFileSync(file, "utf8")); } catch (e) { throw new Error(`can't read ${file}: ${(e as Error).message}`); }
   const problems = validateInstance(value);
@@ -36,7 +36,7 @@ export function readInstance(file: string): Instance {
   return value as Instance;
 }
 
-export function readBase(): WranglerBase {
+function readBase(): WranglerBase {
   return parseJsonc(readFileSync(join(WORKER, "wrangler.jsonc"), "utf8")) as WranglerBase;
 }
 

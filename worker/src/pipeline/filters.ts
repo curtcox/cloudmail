@@ -3,7 +3,7 @@ import type { FilterAction, FilterMatch } from "@cloudmail/spec";
 import type { Svc } from "../db.ts";
 import { domainOf } from "../util.ts";
 
-export interface FilterHit { id: string; action: FilterAction; match: FilterMatch; value: string }
+interface FilterHit { id: string; action: FilterAction; match: FilterMatch; value: string }
 
 /** The first matching filter for a sender; allow entries win over block entries. */
 export async function matchFilters(svc: Svc, sender: string, ip: string | null): Promise<FilterHit | null> {

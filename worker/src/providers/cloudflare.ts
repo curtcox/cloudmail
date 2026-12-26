@@ -3,7 +3,7 @@
 import type { Env } from "../env.ts";
 import { providerFetch } from "./http.ts";
 
-export interface CloudflareApi {
+interface CloudflareApi {
   zoneIdFor(name: string): Promise<string | null>;
   enableRouting(zoneId: string): Promise<void>;
   routingStatus(zoneId: string): Promise<{ enabled: boolean; status: string }>;
@@ -12,7 +12,7 @@ export interface CloudflareApi {
   emailSendingCounts(fromDay: string, toDay: string): Promise<{ day: string; status: string; count: number }[]>;
 }
 
-export interface BillableLine { product: string; metric: string; quantity: number; cost: number; currency: string; day?: string; raw: unknown }
+interface BillableLine { product: string; metric: string; quantity: number; cost: number; currency: string; day?: string; raw: unknown }
 
 class CfError extends Error {}
 
@@ -59,7 +59,7 @@ export function cloudflareApi(env: Env): CloudflareApi | null {
 }
 
 /** Billable Usage rows vary by product; keep the fields we need and the rest as raw. */
-export function normalizeBillable(r: Record<string, unknown>): BillableLine {
+function normalizeBillable(r: Record<string, unknown>): BillableLine {
   const s = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : "");
   const n = (...ks: string[]) => { for (const k of ks) { const v = r[k]; if (typeof v === "number") return v; if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v); } return 0; };
   return {

@@ -23,7 +23,7 @@ function describeStr(m: StrMatch): string {
   return `is at one of ${m.domain_in.join(", ")}`;
 }
 
-export function describeMatcher(m: Matcher): string {
+function describeMatcher(m: Matcher): string {
   if ("all" in m) return m.all.length ? m.all.map(describeMatcher).join(" and ") : "always";
   if ("any" in m) return m.any.length ? `(${m.any.map(describeMatcher).join(" or ")})` : "never";
   if ("not" in m) return `not (${describeMatcher(m.not)})`;
@@ -45,7 +45,6 @@ export function describeMatcher(m: Matcher): string {
   return "?";
 }
 
-export { describeAction };
 
 export function describeRule(r: Rule): string {
   return `When ${describeMatcher(r.match)}: ${r.actions.map(describeAction).join(", ")}.`;

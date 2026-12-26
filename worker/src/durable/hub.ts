@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../env.ts";
 import type { Svc } from "../db.ts";
 
-export interface HubEvent { type: string; mailbox: string; [k: string]: unknown }
+interface HubEvent { type: string; mailbox: string; [k: string]: unknown }
 
 export class HubDO extends DurableObject<Env> {
   private sse = new Set<WritableStreamDefaultWriter<Uint8Array>>();

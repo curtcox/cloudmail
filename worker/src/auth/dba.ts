@@ -10,11 +10,11 @@ import { createOidcClient, createSiteAuth, type SiteAuth, type SiteAuthResult } 
 import type { Principal } from "./principal.ts";
 import { HOUR } from "../util.ts";
 
-export const dbaIssuer = (env: Env) => (env.DBA_ISSUER || "https://devicebasedauth.org").replace(/\/$/, "");
-export const audience = (env: Env) => new URL(env.PUBLIC_URL).host;
+const dbaIssuer = (env: Env) => (env.DBA_ISSUER || "https://devicebasedauth.org").replace(/\/$/, "");
+const audience = (env: Env) => new URL(env.PUBLIC_URL).host;
 
 /** In local mode and tests DBA_JWKS stands in for the issuer's keys, and R2 "dba-fixture/<url>" for its other documents. */
-export function dbaFetch(env: Env): (input: string, init?: RequestInit) => Promise<Response> {
+function dbaFetch(env: Env): (input: string, init?: RequestInit) => Promise<Response> {
   if (!isLocal(env) || !env.DBA_JWKS) return (input, init) => providerFetch(input, init);
   return async (input) => {
     if (input === `${dbaIssuer(env)}/.well-known/jwks.json`) return new Response(env.DBA_JWKS, { headers: { "content-type": "application/json" } });
@@ -42,7 +42,7 @@ function siteAuth(env: Env): SiteAuth {
   return site.auth;
 }
 
-export function hasDbaCredential(req: Request): boolean {
+function hasDbaCredential(req: Request): boolean {
   const h = req.headers.get("authorization");
   if (!h) return false;
   const [scheme, value] = h.split(/\s+/, 2);
@@ -95,9 +95,4 @@ async function noteCredential(svc: Svc, r: Extract<SiteAuthResult, { ok: true }>
 
 export function oidcClient(env: Env) {
   return createOidcClient({ clientId: audience(env), redirectUri: `${env.PUBLIC_URL.replace(/\/$/, "")}/auth/callback`, issuer: dbaIssuer(env), fetch: dbaFetch(env) });
-}
-
-/** Verify a devicebasedauth.org event webhook (revocations take effect at once). */
-export async function dbaEvent(env: Env, body: string) {
-  return siteAuth(env).verifier.handleEvent(body);
 }
