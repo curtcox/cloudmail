@@ -32,6 +32,8 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ["./test/setup.ts"] },
+    // The slowest tests take about a second; the rest is room for a CI machine that stalls. One
+    // that stood still for four seconds failed a test at Vitest's default of five.
+    test: { setupFiles: ["./test/setup.ts"], testTimeout: 15_000 },
   };
 });
