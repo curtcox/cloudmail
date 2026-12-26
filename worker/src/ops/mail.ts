@@ -1,5 +1,5 @@
 // Reading and organizing mail (PLAN §6, §10).
-import { SCOPES, roleScopes, type OperationInputs, type Scope, type ThreadSummary } from "@cloudmail/spec";
+import { SCOPES, isAdminRole, roleScopes, type OperationInputs, type Scope, type ThreadSummary } from "@cloudmail/spec";
 import { unguarded } from "../auth/principal.ts";
 import { mailboxesFor, requireHuman, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
 import { audit } from "../audit.ts";
@@ -209,7 +209,7 @@ export const mailHandlers = {
     if (input.original) {
       // The unredacted original (PLAN §8): only for admins signed in as people.
       requireHuman(ctx, "Reading the unredacted original");
-      if (ctx.principal.role !== "owner" && ctx.principal.role !== "admin") throw new ApiError("forbidden", "only admins can read unredacted originals", { reason: "admin_only" });
+      if (!isAdminRole(ctx.principal.role)) throw new ApiError("forbidden", "only admins can read unredacted originals", { reason: "admin_only" });
       if (!m.original_key) throw new ApiError("not_found", m.redacted ? "the original was not kept" : "this message was not redacted; its source is the original");
       key = m.original_key;
       await audit(ctx, ctx.principal, "message.original_read", m.id);

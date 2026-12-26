@@ -34,6 +34,8 @@ export function satisfiedBy(scope: Scope): Scope[] {
 
 export const ROLES = ["owner", "admin", "member"] as const;
 export type Role = (typeof ROLES)[number];
+/** The owner can do whatever an admin can. */
+export const isAdminRole = (role: string | null | undefined): boolean => role === "owner" || role === "admin";
 
 /** What a signed-in person's session may do, by role. Device credentials are limited by their grants as well. */
 export function roleScopes(role: Role): Scope[] {

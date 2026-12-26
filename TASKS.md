@@ -114,8 +114,9 @@ From an audit on 2026-12-26.
   It found a spec test calling set_limit with fields it doesn't have, and the UI's Undo putting a null draft id in the compose window.
 - [x] A function's manifest can't allow `reply` when it is created ^manifest-reply who:claude needs:ts,tests done:2026-12-26
   The engine and the UI's placeholder had `reply`, but create_function refused it, and update_rule took any manifest and dropped what it didn't know. MANIFEST_SCHEMA in spec/src/functions.ts now checks both, and FunctionManifest is derived from it.
-- [ ] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types
-  AI features (a union in results.ts, an array in operations.ts), usage dimensions, and suppression reasons. check-closed-sets.ts doesn't look at JSX, so the filter and invite forms in ui/src/views/admin.tsx write their options out by hand.
+- [x] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types done:2026-12-26
+  AI_FEATURES and USAGE_DIMENSIONS are in spec, and "owner or admin", written out nine times, is isAdminRole(). check-closed-sets.ts now checks every string list the spec exports, without a list of them to maintain, and `<option>` menus too; it found AUTH_MODES repeated in worker/src/env.ts.
+  Events were declared twice and had drifted: sinks got `sender.paused`, but create_webhook refused it. There is one list now, publishEvent() accepts only its types, and admins can subscribe a webhook to `sender.paused`.
 - [ ] Remove code nothing uses, and exports nothing imports ^dead-code who:claude needs:ts
   From knip and a grep of the tests: dbaEvent, labelNames, auditSend, chunk and others are used nowhere; many more are exported but only used in their own file.
 - [ ] Bring PLAN's "Not built or not yet verified" up to date ^plan-current who:claude needs:docs

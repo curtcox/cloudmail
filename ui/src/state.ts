@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import type { DraftFields, Label, Mailbox, Me } from "@cloudmail/spec";
+import { isAdminRole, type DraftFields, type Label, type Mailbox, type Me } from "@cloudmail/spec";
 
 export interface Toast { id: number; text: string; kind: "info" | "error"; action?: { label: string; run: () => void }; ms: number }
 
@@ -23,7 +23,7 @@ export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast
   setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, ms);
 }
 
-export const isAdmin = () => me.value?.role === "owner" || me.value?.role === "admin";
+export const isAdmin = () => isAdminRole(me.value?.role);
 
 /** Where the UI is rendered: the document standalone, a shadow root when embedded. */
 export const ui: { root: Document | ShadowRoot; host: EventTarget } = {

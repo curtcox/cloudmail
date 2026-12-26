@@ -1,5 +1,5 @@
 // SubEtha settings and mirrors (PLAN §11).
-import type { Mirror, Settings } from "@cloudmail/spec";
+import { isAdminRole, type Mirror, type Settings } from "@cloudmail/spec";
 import { requireMailbox, requireThread } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -10,7 +10,6 @@ import { newId } from "../util.ts";
 import type { Handlers } from "./types.ts";
 
 const withTopic = (m: Omit<Mirror, "topic">): Mirror => ({ ...m, topic: chatTopic(m.workspace, m.channel) });
-const isAdmin = (role: string) => role === "owner" || role === "admin";
 
 export const subethaHandlers = {
   async get_subetha(ctx) {
@@ -39,7 +38,7 @@ export const subethaHandlers = {
   },
 
   async list_mirrors(ctx) {
-    const rows = isAdmin(ctx.principal.role)
+    const rows = isAdminRole(ctx.principal.role)
       ? await ctx.db.all<Omit<Mirror, "topic">>("SELECT * FROM mirrors ORDER BY created_at DESC")
       : await ctx.db.all<Omit<Mirror, "topic">>("SELECT m.* FROM mirrors m JOIN mailbox_members mm ON mm.mailbox_id = m.mailbox_id WHERE mm.user_id = ? ORDER BY m.created_at DESC", ctx.principal.userId);
     return { mirrors: rows.map(withTopic) };
@@ -67,7 +66,7 @@ export const subethaHandlers = {
   async delete_mirror(ctx, input) {
     const m = await ctx.db.first<{ mailbox_id: string; created_by: string }>("SELECT mailbox_id, created_by FROM mirrors WHERE id = ?", input.id);
     if (!m) throw new ApiError("not_found", "no such mirror");
-    if (m.created_by !== ctx.principal.userId && !isAdmin(ctx.principal.role)) await requireMailbox(ctx, m.mailbox_id, "rules:enable");
+    if (m.created_by !== ctx.principal.userId && !isAdminRole(ctx.principal.role)) await requireMailbox(ctx, m.mailbox_id, "rules:enable");
     await ctx.db.batch([["DELETE FROM mirrors WHERE id = ?", [input.id]], ["DELETE FROM mirror_threads WHERE mirror_id = ?", [input.id]]]);
     await audit(ctx, ctx.principal, "mirror.delete", input.id);
     return { ok: true };

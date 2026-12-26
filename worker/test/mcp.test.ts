@@ -2,7 +2,8 @@ import { SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import { verifyStandardWebhook } from "../src/vendor/devicebasedauth/standard-webhooks.js";
 import { setProviderFetchForTests } from "../src/providers/http.ts";
-import { api, BASE, deliver, eml, seed } from "./helpers.ts";
+import { publishEvent } from "../src/events.ts";
+import { api, BASE, deliver, eml, seed, svc } from "./helpers.ts";
 
 async function rpc(body: unknown, headers: Record<string, string> = {}) {
   const r = await SELF.fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: "LocalDev alice", ...headers }, body: JSON.stringify(body) });
@@ -77,5 +78,17 @@ describe("webhooks", () => {
     expect(JSON.parse(calls[0]!.body)).toMatchObject({ type: "message.received", subject: "Hook me" });
     expect((await api("alice", "GET", "/v1/webhooks")).json.webhooks.map((w: any) => w.url)).toHaveLength(2);
     expect((await api("bob", "GET", "/v1/webhooks")).json.webhooks).toHaveLength(1);
+  });
+
+  it("tells admins, and only them, that a sender was paused", async () => {
+    await seed();
+    await api("bob", "GET", "/v1/me");
+    const calls: string[] = [];
+    setProviderFetchForTests(async (_url, init) => { calls.push(String(init?.body)); return new Response("ok"); });
+    const refused = await api("bob", "POST", "/v1/webhooks", { url: "https://hooks.example.org/bob", events: ["message.sent", "sender.paused"] });
+    expect(refused.json.error).toMatchObject({ code: "forbidden", reason: "admin_event", message: "sender.paused is for admins" });
+    expect((await api("alice", "POST", "/v1/webhooks", { url: "https://hooks.example.org/alice", events: ["sender.paused"] })).status).toBe(200);
+    await publishEvent(svc(), { kind: "event", event: { type: "sender.paused", address: "alice@example.com", reason: "bounce rate" } });
+    expect(calls.map((c) => JSON.parse(c))).toMatchObject([{ type: "sender.paused", address: "alice@example.com" }]);
   });
 });

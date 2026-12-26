@@ -52,7 +52,7 @@ const rule = { ...RULE_SCHEMA, $schema: undefined, $id: undefined, $defs: undefi
 export const ROUTE_TYPES = ["mailbox", "forward", "subetha", "webhook", "function"] as const;
 export type RouteType = (typeof ROUTE_TYPES)[number];
 export interface Route { type: RouteType; target: string }
-export const ROUTE_SCHEMA = s.obj({ type: s.enum([...ROUTE_TYPES]), target: s.str({ maxLength: 500 }) });
+export const ROUTE_SCHEMA = s.obj({ type: s.enum(ROUTE_TYPES), target: s.str({ maxLength: 500 }) });
 export const ROUTES_SCHEMA = s.arr(ROUTE_SCHEMA, { maxItems: 20 });
 
 export const OUTBOX_STATUSES = ["queued", "held", "sending", "sent", "failed", "cancelled"] as const;
@@ -90,14 +90,20 @@ export type LimitDirection = (typeof LIMIT_DIRECTIONS)[number];
 export const RATE_DIMENSIONS = ["domain", "address", "user", "credential", "rule"] as const;
 export type RateDimension = (typeof RATE_DIMENSIONS)[number];
 
+export const USAGE_DIMENSIONS = ["product", ...RATE_DIMENSIONS, "feature"] as const;
+export type UsageDimension = (typeof USAGE_DIMENSIONS)[number];
+
 export const MIRROR_SOURCES = ["mailbox", "label", "thread"] as const;
 export type MirrorSource = (typeof MIRROR_SOURCES)[number];
 
-export const WEBHOOK_EVENTS = ["message.received", "message.sent", "message.failed", "rule.paused", "budget.warning", "approval.pending"] as const;
+export const WEBHOOK_EVENTS = ["message.received", "message.sent", "message.failed", "rule.paused", "budget.warning", "approval.pending", "sender.paused"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
-const automationState = s.enum([...AUTOMATION_STATES]);
-const ruleScope = s.enum([...RULE_SCOPES]);
+export const AI_FEATURES = ["assistant", "classify", "summarize", "semantic_search", "spam"] as const;
+export type AiFeature = (typeof AI_FEATURES)[number];
+
+const automationState = s.enum(AUTOMATION_STATES);
+const ruleScope = s.enum(RULE_SCOPES);
 /** The roles a person can be added with; ownership is only ever passed on. */
 export const INVITE_ROLES = ROLES.filter((r) => r !== "owner");
 const searchFields = { "q?": s.str({ maxLength: 2000 }), "mailbox?": id, "cursor?": cursor, "limit?": limit };
@@ -154,9 +160,9 @@ const LIST = [
   op({ name: "save_draft", method: "POST", path: "/v1/drafts", summary: "Create or update a draft (pass id to update)", scope: "mail:draft", also: [{ scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }], input: s.obj({ "id?": id, ...draftFields }), tags: ["send"], webmcp: true }),
   op({ name: "delete_draft", method: "DELETE", path: "/v1/drafts/{id}", summary: "Delete a draft", scope: "mail:draft", input: s.obj({ id }), tags: ["send"] }),
   op({ name: "send_message", method: "POST", path: "/v1/send", summary: "Send a draft or a new message. Agents may be held for owner approval; honors Idempotency-Key", scope: "mail:send", also: [{ scope: "mail:draft", when: { draft_id: "present" }, why: "loads the draft" }, { scope: "mail:read", when: { draft_id: "present" }, why: "the draft may reply to or forward a message" }, { scope: "mail:read", when: { in_reply_to: "present" }, why: "reads the message being replied to" }, { scope: "mail:read", when: { forward_of: "present" }, why: "reads the message being forwarded" }], input: s.obj({ "draft_id?": id, ...draftFields, "undo_seconds?": s.int({ minimum: 0, maximum: 30 }) }), tags: ["send"], destructive: true, dryRun: true, webmcp: true }),
-  op({ name: "list_outbox", method: "GET", path: "/v1/outbox", summary: "Messages queued, held for approval, sending or failed", scope: "mail:send", input: s.obj({ "status?": s.enum([...OUTBOX_STATUSES]), "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
+  op({ name: "list_outbox", method: "GET", path: "/v1/outbox", summary: "Messages queued, held for approval, sending or failed", scope: "mail:send", input: s.obj({ "status?": s.enum(OUTBOX_STATUSES), "cursor?": cursor, "limit?": limit }), tags: ["send"], readOnly: true }),
   op({ name: "cancel_send", method: "POST", path: "/v1/outbox/{id}/cancel", summary: "Undo a send that has not left yet; it returns to drafts", scope: "mail:send", input: s.obj({ id }), tags: ["send"] }),
-  op({ name: "list_approvals", method: "GET", path: "/v1/approvals", summary: "Actions held for your approval (agent sends, rule enablement)", scope: null, input: s.obj({ "status?": s.enum([...APPROVAL_STATUSES]) }), tags: ["approvals"], readOnly: true }),
+  op({ name: "list_approvals", method: "GET", path: "/v1/approvals", summary: "Actions held for your approval (agent sends, rule enablement)", scope: null, input: s.obj({ "status?": s.enum(APPROVAL_STATUSES) }), tags: ["approvals"], readOnly: true }),
   op({ name: "decide_approval", method: "POST", path: "/v1/approvals/{id}", summary: "Approve or deny a held action (people only, never agents)", scope: "session", input: s.obj({ id, approve: s.bool(), "note?": s.str({ maxLength: 500 }) }), tags: ["approvals"] }),
 
   // ---- Rules and functions
@@ -178,7 +184,7 @@ const LIST = [
   op({ name: "list_users", method: "GET", path: "/v1/admin/users", summary: "People on this instance and their roles", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
   op({ name: "create_invite", method: "POST", path: "/v1/admin/invites", summary: "Create a single-use invite link for a new person (not in fronted mode: use add_user)", scope: "admin:addresses", input: s.obj(inviteFields), tags: ["admin"] }),
   op({ name: "add_user", method: "POST", path: "/v1/admin/users", summary: "Add a person by their account: a devicebasedauth.org account, or in fronted mode the gateway's subject", scope: "admin:addresses", input: s.obj({ subject: s.str({ minLength: 1, maxLength: 200, description: "devicebasedauth.org account id, or the gateway's subject" }), ...inviteFields }), tags: ["admin"] }),
-  op({ name: "update_user", method: "PATCH", path: "/v1/admin/users/{id}", summary: "Change a person's role or name", scope: "admin:addresses", input: s.obj({ id, "role?": s.enum([...ROLES]), "name?": s.str({ maxLength: 100 }) }), tags: ["admin"] }),
+  op({ name: "update_user", method: "PATCH", path: "/v1/admin/users/{id}", summary: "Change a person's role or name", scope: "admin:addresses", input: s.obj({ id, "role?": s.enum(ROLES), "name?": s.str({ maxLength: 100 }) }), tags: ["admin"] }),
   op({ name: "remove_user", method: "DELETE", path: "/v1/admin/users/{id}", summary: "Remove a person; their mailboxes stay", scope: "admin:addresses", input: s.obj({ id }), tags: ["admin"], destructive: true }),
   op({ name: "list_domains", method: "GET", path: "/v1/admin/domains", summary: "Domains with routing, sending and DNS health", scope: "admin:addresses", input: s.obj({}), tags: ["admin"], readOnly: true }),
   op({ name: "add_domain", method: "POST", path: "/v1/admin/domains", summary: "Add a domain from this Cloudflare account; with configure, enable Email Routing and point the catch-all here", scope: "admin:addresses", input: s.obj({ name: s.str({ minLength: 3, maxLength: 253, pattern: "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$" }), "zone_id?": s.str({ maxLength: 64 }), "configure?": s.bool() }), tags: ["admin"] }),
@@ -194,15 +200,15 @@ const LIST = [
 
   // ---- Admin: filtering
   op({ name: "get_settings", method: "GET", path: "/v1/admin/settings", summary: "Instance settings: authentication enforcement, size limits, blocked attachment types, AI features", scope: "admin:filters", input: s.obj({}), tags: ["admin"], readOnly: true }),
-  op({ name: "update_settings", method: "PATCH", path: "/v1/admin/settings", summary: "Change instance settings", scope: "admin:filters", input: s.obj({ "dmarc_reject?": s.bool({ description: "Reject mail whose DMARC result is fail" }), "spf_fail_label?": s.str({ maxLength: 100 }), "max_inbound_bytes?": s.int({ minimum: 1024, maximum: 26_214_400 }), "blocked_extensions?": s.arr(s.str({ maxLength: 20 }), { maxItems: 100 }), "ai_features?": s.arr(s.enum(["assistant", "classify", "summarize", "semantic_search", "spam"]), { maxItems: 5 }), "spam_label?": s.str({ maxLength: 100 }), "undo_send_seconds?": s.int({ minimum: 0, maximum: 30 }), "redact_cards?": s.bool({ description: "Replace card numbers in inbound mail before it is stored, indexed, sent to AI, exported or read" }), "redact_keep_original?": s.bool({ description: "With redact_cards, keep the unredacted original for admins" }) }), tags: ["admin"] }),
+  op({ name: "update_settings", method: "PATCH", path: "/v1/admin/settings", summary: "Change instance settings", scope: "admin:filters", input: s.obj({ "dmarc_reject?": s.bool({ description: "Reject mail whose DMARC result is fail" }), "spf_fail_label?": s.str({ maxLength: 100 }), "max_inbound_bytes?": s.int({ minimum: 1024, maximum: 26_214_400 }), "blocked_extensions?": s.arr(s.str({ maxLength: 20 }), { maxItems: 100 }), "ai_features?": s.arr(s.enum(AI_FEATURES), { maxItems: AI_FEATURES.length }), "spam_label?": s.str({ maxLength: 100 }), "undo_send_seconds?": s.int({ minimum: 0, maximum: 30 }), "redact_cards?": s.bool({ description: "Replace card numbers in inbound mail before it is stored, indexed, sent to AI, exported or read" }), "redact_keep_original?": s.bool({ description: "With redact_cards, keep the unredacted original for admins" }) }), tags: ["admin"] }),
   op({ name: "list_filters", method: "GET", path: "/v1/admin/filters", summary: "Block and allow list entries", scope: "admin:filters", input: s.obj({}), tags: ["admin"], readOnly: true }),
-  op({ name: "create_filter", method: "POST", path: "/v1/admin/filters", summary: "Block or allow a sender address, domain or IP", scope: "admin:filters", input: s.obj({ action: s.enum([...FILTER_ACTIONS]), match: s.enum([...FILTER_MATCHES]), value: s.str({ minLength: 1, maxLength: 320 }), "note?": s.str({ maxLength: 500 }) }), tags: ["admin"] }),
+  op({ name: "create_filter", method: "POST", path: "/v1/admin/filters", summary: "Block or allow a sender address, domain or IP", scope: "admin:filters", input: s.obj({ action: s.enum(FILTER_ACTIONS), match: s.enum(FILTER_MATCHES), value: s.str({ minLength: 1, maxLength: 320 }), "note?": s.str({ maxLength: 500 }) }), tags: ["admin"] }),
   op({ name: "delete_filter", method: "DELETE", path: "/v1/admin/filters/{id}", summary: "Remove a block or allow entry", scope: "admin:filters", input: s.obj({ id }), tags: ["admin"] }),
 
   // ---- Admin: rates, throttles, suppressions, audit
-  op({ name: "get_rates", method: "GET", path: "/v1/admin/rates", summary: "Message rates by direction and dimension, bounce and complaint rates, queue depth", scope: "admin:rates", input: s.obj({ "hours?": s.int({ minimum: 1, maximum: 720 }), "by?": s.enum([...RATE_DIMENSIONS]) }), tags: ["admin"], readOnly: true }),
+  op({ name: "get_rates", method: "GET", path: "/v1/admin/rates", summary: "Message rates by direction and dimension, bounce and complaint rates, queue depth", scope: "admin:rates", input: s.obj({ "hours?": s.int({ minimum: 1, maximum: 720 }), "by?": s.enum(RATE_DIMENSIONS) }), tags: ["admin"], readOnly: true }),
   op({ name: "list_limits", method: "GET", path: "/v1/admin/limits", summary: "Throttles in effect, with current usage and paused senders", scope: "admin:rates", input: s.obj({}), tags: ["admin"], readOnly: true }),
-  op({ name: "set_limit", method: "PUT", path: "/v1/admin/limits", summary: "Set a throttle for a level (global, domain, address, user, credential). With only admin:rates:tighten, the new limit must be no looser than the one in effect", scope: "admin:rates:tighten", also: [{ scope: "admin:rates", optional: true, why: "raises a limit; without it the new limit must be no looser than the one in effect" }], input: s.obj({ level: s.enum([...LIMIT_LEVELS]), "key?": s.str({ maxLength: 320, description: "Which domain/address/user/credential; omit for global" }), direction: s.enum([...LIMIT_DIRECTIONS]), per_minute: s.int({ minimum: 0, maximum: 100_000 }), per_day: s.int({ minimum: 0, maximum: 10_000_000 }) }), tags: ["admin"], dryRun: true }),
+  op({ name: "set_limit", method: "PUT", path: "/v1/admin/limits", summary: "Set a throttle for a level (global, domain, address, user, credential). With only admin:rates:tighten, the new limit must be no looser than the one in effect", scope: "admin:rates:tighten", also: [{ scope: "admin:rates", optional: true, why: "raises a limit; without it the new limit must be no looser than the one in effect" }], input: s.obj({ level: s.enum(LIMIT_LEVELS), "key?": s.str({ maxLength: 320, description: "Which domain/address/user/credential; omit for global" }), direction: s.enum(LIMIT_DIRECTIONS), per_minute: s.int({ minimum: 0, maximum: 100_000 }), per_day: s.int({ minimum: 0, maximum: 10_000_000 }) }), tags: ["admin"], dryRun: true }),
   op({ name: "resume_sender", method: "POST", path: "/v1/admin/limits/resume", summary: "Resume an address or credential that was paused automatically", scope: "admin:rates", input: s.obj({ key: s.str({ maxLength: 320 }) }), tags: ["admin"] }),
   op({ name: "list_suppressions", method: "GET", path: "/v1/admin/suppressions", summary: "Recipients not sent to because they bounced or complained", scope: "admin:rates", input: s.obj({}), tags: ["admin"], readOnly: true }),
   op({ name: "delete_suppression", method: "DELETE", path: "/v1/admin/suppressions/{id}", summary: "Allow sending to a suppressed recipient again", scope: "admin:rates", input: s.obj({ id }), tags: ["admin"] }),
@@ -215,7 +221,7 @@ const LIST = [
 
   // ---- Admin: costs
   op({ name: "get_costs", method: "GET", path: "/v1/admin/costs", summary: "Month-to-date and projected Cloudflare cost by product, modelled vs billed, and top drivers", scope: "admin:costs", input: s.obj({ "month?": s.str({ pattern: "^\\d{4}-\\d{2}$" }) }), tags: ["costs"], readOnly: true }),
-  op({ name: "get_usage", method: "GET", path: "/v1/admin/usage", summary: "Metered units and modelled cost grouped by a dimension", scope: "admin:costs", input: s.obj({ "days?": s.int({ minimum: 1, maximum: 366 }), by: s.enum(["product", "domain", "address", "user", "credential", "rule", "feature"]) }), tags: ["costs"], readOnly: true }),
+  op({ name: "get_usage", method: "GET", path: "/v1/admin/usage", summary: "Metered units and modelled cost grouped by a dimension", scope: "admin:costs", input: s.obj({ "days?": s.int({ minimum: 1, maximum: 366 }), by: s.enum(USAGE_DIMENSIONS) }), tags: ["costs"], readOnly: true }),
   op({ name: "set_budget", method: "PUT", path: "/v1/admin/budget", summary: "Set the monthly budget and what happens when it is reached", scope: "admin:costs", input: s.obj({ monthly_usd: s.num({ minimum: 0, maximum: 1_000_000 }), "warn_at?": s.num({ minimum: 0.1, maximum: 1 }), "reserve_sends_per_day?": s.int({ minimum: 0, maximum: 100_000 }) }), tags: ["costs"] }),
   op({ name: "refresh_costs", method: "POST", path: "/v1/admin/costs/refresh", summary: "Fetch Cloudflare billable usage and email analytics now", scope: "admin:costs", input: s.obj({}), tags: ["costs"] }),
 
@@ -223,10 +229,10 @@ const LIST = [
   op({ name: "get_subetha", method: "GET", path: "/v1/admin/integrations/subetha", summary: "SubEtha connection settings and mirrors", scope: "admin:routing", input: s.obj({}), tags: ["subetha"], readOnly: true }),
   op({ name: "set_subetha", method: "PUT", path: "/v1/admin/integrations/subetha", summary: "Configure the SubEtha relay, event topic and inbound topic subscriptions", scope: "admin:routing", input: s.obj({ "base_url?": s.str({ maxLength: 300 }), "events_topic?": s.str({ maxLength: 200 }), "inbound?": s.arr(s.obj({ topic: s.str({ maxLength: 200 }), from: email, to: s.arr(email, { minItems: 1, maxItems: 20 }) }), { maxItems: 50 }) }), tags: ["subetha"] }),
   op({ name: "list_mirrors", method: "GET", path: "/v1/integrations/subetha/mirrors", summary: "Mailboxes, labels or threads mirrored into SubEtha Chat rooms", scope: "mail:read", input: s.obj({}), tags: ["subetha"], readOnly: true }),
-  op({ name: "create_mirror", method: "POST", path: "/v1/integrations/subetha/mirrors", summary: "Mirror a mailbox, label or thread into a SubEtha Chat room; replies there go out as email", scope: "rules:enable", input: s.obj({ source: s.enum([...MIRROR_SOURCES]), source_id: s.str({ maxLength: 200 }), workspace: s.str({ maxLength: 100 }), channel: s.str({ maxLength: 100 }), "reply_from?": email }), tags: ["subetha"] }),
+  op({ name: "create_mirror", method: "POST", path: "/v1/integrations/subetha/mirrors", summary: "Mirror a mailbox, label or thread into a SubEtha Chat room; replies there go out as email", scope: "rules:enable", input: s.obj({ source: s.enum(MIRROR_SOURCES), source_id: s.str({ maxLength: 200 }), workspace: s.str({ maxLength: 100 }), channel: s.str({ maxLength: 100 }), "reply_from?": email }), tags: ["subetha"] }),
   op({ name: "delete_mirror", method: "DELETE", path: "/v1/integrations/subetha/mirrors/{id}", summary: "Stop mirroring", scope: "rules:enable", input: s.obj({ id }), tags: ["subetha"] }),
-  op({ name: "list_webhooks", method: "GET", path: "/v1/webhooks", summary: "Event webhooks (message.received, message.sent, rule.paused, budget.warning)", scope: "mail:read", input: s.obj({}), tags: ["events"], readOnly: true }),
-  op({ name: "create_webhook", method: "POST", path: "/v1/webhooks", summary: "Send signed event notifications to a URL", scope: "rules:enable", also: [{ scope: "mail:read", when: { mailbox: "present" }, why: "limits the webhook to a mailbox the caller can read" }], input: s.obj({ url: s.str({ maxLength: 500, pattern: "^https://" }), events: s.arr(s.enum([...WEBHOOK_EVENTS]), { minItems: 1 }), "mailbox?": id }), tags: ["events"], dryRun: true }),
+  op({ name: "list_webhooks", method: "GET", path: "/v1/webhooks", summary: `Event webhooks (${WEBHOOK_EVENTS.join(", ")})`, scope: "mail:read", input: s.obj({}), tags: ["events"], readOnly: true }),
+  op({ name: "create_webhook", method: "POST", path: "/v1/webhooks", summary: "Send signed event notifications to a URL", scope: "rules:enable", also: [{ scope: "mail:read", when: { mailbox: "present" }, why: "limits the webhook to a mailbox the caller can read" }], input: s.obj({ url: s.str({ maxLength: 500, pattern: "^https://" }), events: s.arr(s.enum(WEBHOOK_EVENTS), { minItems: 1 }), "mailbox?": id }), tags: ["events"], dryRun: true }),
   op({ name: "delete_webhook", method: "DELETE", path: "/v1/webhooks/{id}", summary: "Delete a webhook", scope: "rules:enable", input: s.obj({ id }), tags: ["events"] }),
 
   // ---- Export

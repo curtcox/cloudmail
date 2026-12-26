@@ -1,6 +1,7 @@
 // The event sink contract (PLAN §5.1): what an operator-bound EVENTS binding receives. A service
 // binding gets `record(batch)`; a queue gets one message per record. Delivery is at least once,
 // so receivers deduplicate by `id`. Records never carry message bodies.
+import { WEBHOOK_EVENTS, type WebhookEvent } from "./operations.ts";
 
 /** An audit log entry: who did what to which target. */
 export interface SinkAuditRecord {
@@ -19,7 +20,7 @@ export interface SinkEventRecord {
   id: string;
   kind: "event";
   at: number;
-  type: string;
+  type: WebhookEvent;
   mailbox: string | null;
   data: Record<string, unknown>;
 }
@@ -31,5 +32,5 @@ export interface EventSink {
   record(batch: SinkRecord[]): Promise<void>;
 }
 
-/** Event types a sink may receive (also the webhook vocabulary). */
-export const SINK_EVENT_TYPES = ["message.received", "message.sent", "message.failed", "rule.paused", "budget.warning", "approval.pending", "sender.paused"] as const;
+/** Event types a sink may receive: the webhook vocabulary. */
+export const SINK_EVENT_TYPES = WEBHOOK_EVENTS;

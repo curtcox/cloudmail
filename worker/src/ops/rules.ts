@@ -1,5 +1,5 @@
 // Rules and functions (PLAN §7): create, review, dry-run, shadow, enable, trace, undo, AI assistance.
-import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, validateRule, type FunctionManifest, type Review, type Rule, type RuleApprovalSummary, type RuleInfo, type RuleScope } from "@cloudmail/spec";
+import { actionKind, ADMIN_ONLY, describeRuleSchemaForPrompt, EMAIL_RE, IRREVERSIBLE, isAdminRole, validateRule, type FunctionManifest, type Review, type Rule, type RuleApprovalSummary, type RuleInfo, type RuleScope } from "@cloudmail/spec";
 import { requireMailbox, requireMessage } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Put } from "../db.ts";
@@ -13,7 +13,7 @@ import { DAY, newId, parseJson, sha256Hex } from "../util.ts";
 import { decodeCursor, encodeCursor } from "./mail.ts";
 import type { Handlers, OpCtx } from "./types.ts";
 
-const isAdmin = (ctx: OpCtx) => ctx.principal.role === "owner" || ctx.principal.role === "admin";
+const isAdmin = (ctx: OpCtx) => isAdminRole(ctx.principal.role);
 
 function ruleOut(r: RuleRow): RuleInfo {
   const review = parseJson<Review | null>(r.review_json, null);

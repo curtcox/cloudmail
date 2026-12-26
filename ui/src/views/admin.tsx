@@ -1,4 +1,4 @@
-import { FILTER_ACTIONS, FILTER_MATCHES, INVITE_ROLES, LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type FilterAction, type FilterMatch, type HourRates, type LimitDirection, type LimitLevel, type OperationInputs, type OperationName, type RateDimension, type ResultOf, type Role, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
+import { AI_FEATURES, FILTER_ACTIONS, FILTER_MATCHES, INVITE_ROLES, LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type FilterAction, type FilterMatch, type HourRates, type LimitDirection, type LimitLevel, type OperationInputs, type OperationName, type RateDimension, type ResultOf, type Role, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
 import { Choice } from "../choice.tsx";
@@ -282,12 +282,13 @@ function Filters() {
   );
 }
 
+const AI_FEATURE_LABELS: Record<AiFeature, string> = { assistant: "Rule assistant and AI review", classify: "Classify mail for rules", summarize: "Summaries", semantic_search: "Semantic search", spam: "Spam scoring" };
+
 function Settings() {
   const [s, reload] = useOp("get_settings", {});
   const [sub, reloadSub] = useOp("get_subetha", {});
   if (!s || !sub) return <div class="loading">Loading…</div>;
   const set = (patch: OperationInputs["update_settings"]) => change(() => call("update_settings", patch), "Saved", reload);
-  const aiFeatures: [AiFeature, string][] = [["assistant", "Rule assistant and AI review"], ["classify", "Classify mail for rules"], ["summarize", "Summaries"], ["spam", "Spam scoring"], ["semantic_search", "Semantic search"]];
   return (
     <>
       <div class="card">
@@ -302,7 +303,7 @@ function Settings() {
         <label class="row"><input type="checkbox" disabled={!s.redact_cards} checked={s.redact_keep_original} onChange={(e) => set({ redact_keep_original: (e.target as HTMLInputElement).checked })} /> Keep the unredacted original (readable only by admins, and audited)</label>
         <h3>AI features</h3>
         <p class="muted small">Off unless you turn them on. Message text sent to the model is marked as untrusted, and every feature counts toward the budget.</p>
-        {aiFeatures.map(([f, label]) => <label class="row"><input type="checkbox" disabled={!s.ai_available} checked={(s.ai_features ?? []).includes(f)} onChange={(e) => set({ ai_features: (e.target as HTMLInputElement).checked ? [...(s.ai_features ?? []), f] : (s.ai_features ?? []).filter((x) => x !== f) })} /> {label}</label>)}
+        {AI_FEATURES.map((f) => <label class="row"><input type="checkbox" disabled={!s.ai_available} checked={(s.ai_features ?? []).includes(f)} onChange={(e) => set({ ai_features: (e.target as HTMLInputElement).checked ? [...(s.ai_features ?? []), f] : (s.ai_features ?? []).filter((x) => x !== f) })} /> {AI_FEATURE_LABELS[f]}</label>)}
         <label class="row">Seconds to undo a send <input type="number" min={0} max={30} value={s.undo_send_seconds} onChange={(e) => set({ undo_send_seconds: +(e.target as HTMLInputElement).value })} /></label>
       </div>
       <div class="card">

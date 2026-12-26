@@ -1,5 +1,5 @@
 // Bindings and variables (wrangler.jsonc). Optional bindings are absent in local mode.
-import type { SinkRecord } from "@cloudmail/spec";
+import type { AuthMode, SinkRecord } from "@cloudmail/spec";
 
 export interface Env {
   DB: D1Database;
@@ -32,7 +32,7 @@ export interface Env {
   CF_API_TOKEN?: string;
   CF_API_BASE?: string;
   /** standalone (default): sign-in, sessions, /v1 and /mcp. fronted: behind a gateway (PLAN §5.1). */
-  AUTH_MODE?: "standalone" | "fronted" | string;
+  AUTH_MODE?: AuthMode;
   /** Fronted mode: the gateway subject that becomes the owner on its first call. */
   FRONTED_OWNER?: string;
   /** The deployed Worker name, for the Email Routing catch-all (default "cloudmail"). */

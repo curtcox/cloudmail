@@ -1,48 +1,17 @@
 // Enforces TASKS.md (^dup-check): closed-set value lists from @cloudmail/spec must not be
-// repeated as inline arrays, Sets, or string-literal union types outside spec/.
+// repeated as inline arrays, Sets, string-literal union types or <option> lists outside spec/.
 // Single literals in typed comparisons (e.g. status === "queued") are allowed.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
-import {
-  ACTION_KINDS,
-  APPROVAL_STATUSES,
-  AUTOMATION_STATES,
-  FILTER_ACTIONS,
-  FILTER_MATCHES,
-  LIMIT_DIRECTIONS,
-  LIMIT_LEVELS,
-  MIRROR_SOURCES,
-  OUTBOX_STATUSES,
-  RATE_DIMENSIONS,
-  ROLES,
-  ROUTE_TYPES,
-  RULE_KINDS,
-  RULE_SCOPES,
-  SCOPES,
-  WEBHOOK_EVENTS,
-} from "../spec/src/index.ts";
+import * as spec from "../spec/src/index.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const CLOSED_SETS: Record<string, readonly string[]> = {
-  ACTION_KINDS,
-  APPROVAL_STATUSES,
-  AUTOMATION_STATES,
-  FILTER_ACTIONS,
-  FILTER_MATCHES,
-  LIMIT_DIRECTIONS,
-  LIMIT_LEVELS,
-  MIRROR_SOURCES,
-  OUTBOX_STATUSES,
-  RATE_DIMENSIONS,
-  ROLES,
-  ROUTE_TYPES,
-  RULE_KINDS,
-  RULE_SCOPES,
-  SCOPES,
-  WEBHOOK_EVENTS,
-};
+// Every list of strings the spec exports, so a new one is checked without being named here.
+const CLOSED_SETS: Record<string, readonly string[]> = Object.fromEntries(
+  Object.entries(spec as Record<string, unknown>).filter((e): e is [string, readonly string[]] => Array.isArray(e[1]) && e[1].length > 1 && e[1].every((v) => typeof v === "string")),
+);
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-embed", "public", "vendor", ".wrangler", "build"]);
 
@@ -89,6 +58,9 @@ for (const file of files) {
         .filter((t): t is ts.LiteralTypeNode => ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal))
         .map((t) => (t.literal as ts.StringLiteral).text);
       checkLiterals(node, lits, "union-type");
+    } else if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+      const lits = node.children.flatMap((c) => (ts.isJsxElement(c) && c.openingElement.tagName.getText(sf) === "option" && c.children.length === 1 && ts.isJsxText(c.children[0]!) ? [c.children[0].text.trim()] : []));
+      checkLiterals(node, lits, "menu options");
     }
     ts.forEachChild(node, visit);
   };

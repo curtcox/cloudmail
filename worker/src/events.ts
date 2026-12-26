@@ -1,5 +1,6 @@
 // Outgoing notifications: account events to webhooks and SubEtha, rule intents (webhook, publish).
 // Delivered from the TASKS queue so a slow receiver never delays mail processing.
+import { isAdminRole, type WebhookEvent } from "@cloudmail/spec";
 import type { Svc } from "./db.ts";
 import type { SubethaTask, WebhookTask } from "./env.ts";
 import { enqueue } from "./queue.ts";
@@ -10,7 +11,7 @@ import { newId, parseJson } from "./util.ts";
 export type PublishItem =
   | WebhookTask
   | SubethaTask
-  | { kind: "event"; event: { type: string; mailbox?: string; [k: string]: unknown } };
+  | { kind: "event"; event: { type: WebhookEvent; mailbox?: string; [k: string]: unknown } };
 
 export async function publishEvent(svc: Svc, item: PublishItem) {
   if (item.kind === "webhook" || item.kind === "subetha") return enqueue(svc, "TASKS", item);
@@ -23,7 +24,7 @@ export async function publishEvent(svc: Svc, item: PublishItem) {
   for (const h of hooks) {
     if (!parseJson<string[]>(h.events_json, []).includes(item.event.type)) continue;
     // A webhook only hears about mail its creator can read; instance events go to admins' hooks.
-    if (mailbox ? (!members.has(h.created_by) || (h.mailbox_id && h.mailbox_id !== mailbox)) : (h.mailbox_id || (h.role !== "owner" && h.role !== "admin"))) continue;
+    if (mailbox ? (!members.has(h.created_by) || (h.mailbox_id && h.mailbox_id !== mailbox)) : (h.mailbox_id || !isAdminRole(h.role))) continue;
     await enqueue(svc, "TASKS", { kind: "webhook", url: h.url, body, secret: h.secret, webhookId: h.id });
   }
   const settings = await getSettings(svc);

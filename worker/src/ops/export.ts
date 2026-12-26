@@ -1,5 +1,6 @@
 // Export (PRINCIPLES: your data leaves with you): everything but bodies as JSON, and each mailbox as
 // an mboxrd file with labels and flags in X-Cloudmail-* headers.
+import { isAdminRole } from "@cloudmail/spec";
 import { mailboxesFor, requireMailbox } from "../access.ts";
 import { audit } from "../audit.ts";
 import { r2Get } from "../db.ts";
@@ -27,7 +28,7 @@ export const exportHandlers = {
     const ids = boxes.map((b) => b.id);
     const inList = ids.map(() => "?").join(",") || "''";
     const base = ctx.env.PUBLIC_URL.replace(/\/$/, "");
-    const isAdmin = ctx.principal.role === "owner" || ctx.principal.role === "admin";
+    const isAdmin = isAdminRole(ctx.principal.role);
     const [user, labels, counts, contacts, drafts, rules, webhooks, mirrors] = await Promise.all([
       ctx.db.first("SELECT id, local_name, dba_account, role, agent_send_approval, created_at FROM users WHERE id = ?", ctx.principal.userId),
       ctx.db.all(`SELECT id, mailbox_id, name, color FROM labels WHERE mailbox_id IN (${inList})`, ...ids),

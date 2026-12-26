@@ -1,4 +1,5 @@
 // Event webhooks (PLAN §7.5): signed with Standard Webhooks; the secret is shown once.
+import { isAdminRole, type WebhookEvent } from "@cloudmail/spec";
 import { requireMailbox } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -6,12 +7,13 @@ import { isPrivateHost } from "../mail/html.ts";
 import { newId, parseJson } from "../util.ts";
 import type { Handlers } from "./types.ts";
 
-const isAdmin = (role: string) => role === "owner" || role === "admin";
+/** About the instance rather than anyone's mail, so only admins hear them. */
+const INSTANCE_EVENTS: ReadonlySet<WebhookEvent> = new Set(["budget.warning", "sender.paused"]);
 
 export const eventHandlers = {
   async list_webhooks(ctx) {
     const rows = await ctx.db.all<{ id: string; url: string; events_json: string; mailbox_id: string | null; failures: number; created_by: string; created_at: number }>(
-      `SELECT id, url, events_json, mailbox_id, failures, created_by, created_at FROM webhooks ${isAdmin(ctx.principal.role) ? "" : "WHERE created_by = ?"} ORDER BY created_at DESC`, ...(isAdmin(ctx.principal.role) ? [] : [ctx.principal.userId]));
+      `SELECT id, url, events_json, mailbox_id, failures, created_by, created_at FROM webhooks ${isAdminRole(ctx.principal.role) ? "" : "WHERE created_by = ?"} ORDER BY created_at DESC`, ...(isAdminRole(ctx.principal.role) ? [] : [ctx.principal.userId]));
     return { webhooks: rows.map((w) => ({ id: w.id, url: w.url, events: parseJson(w.events_json, []), mailbox_id: w.mailbox_id, failures: w.failures, disabled: w.failures >= 50, created_by: w.created_by, created_at: w.created_at })) };
   },
 
@@ -19,8 +21,8 @@ export const eventHandlers = {
     const u = new URL(input.url);
     if (u.protocol !== "https:" || isPrivateHost(u.hostname)) throw new ApiError("validation_failed", "webhooks must use https to a public host");
     if (input.mailbox) await requireMailbox(ctx, input.mailbox, "mail:read");
-    const instanceEvents = input.events.filter((e) => e === "budget.warning");
-    if (instanceEvents.length && !isAdmin(ctx.principal.role)) throw new ApiError("forbidden", "budget.warning is for admins", { reason: "admin_event" });
+    const instanceEvents = input.events.filter((e) => INSTANCE_EVENTS.has(e));
+    if (instanceEvents.length && !isAdminRole(ctx.principal.role)) throw new ApiError("forbidden", `${instanceEvents.join(" and ")} ${instanceEvents.length > 1 ? "are" : "is"} for admins`, { reason: "admin_event" });
     if (ctx.dryRun) return { dry_run: true, url: u.toString(), events: input.events };
     const id = newId("wh");
     const secret = `whsec_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))))}`;
@@ -31,7 +33,7 @@ export const eventHandlers = {
 
   async delete_webhook(ctx, input) {
     const w = await ctx.db.first<{ created_by: string; url: string }>("SELECT created_by, url FROM webhooks WHERE id = ?", input.id);
-    if (!w || (w.created_by !== ctx.principal.userId && !isAdmin(ctx.principal.role))) throw new ApiError("not_found", "no such webhook");
+    if (!w || (w.created_by !== ctx.principal.userId && !isAdminRole(ctx.principal.role))) throw new ApiError("not_found", "no such webhook");
     await ctx.db.run("DELETE FROM webhooks WHERE id = ?", input.id);
     await audit(ctx, ctx.principal, "webhook.delete", input.id, { host: new URL(w.url).host });
     return { ok: true };

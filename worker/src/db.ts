@@ -1,11 +1,11 @@
 // D1 access with metering (PLAN §9): every statement's rows read and written, as D1 reports them,
 // are added to the request's meter so cost can be attributed to whoever caused it.
-import type { RateDimension } from "@cloudmail/spec";
+import type { UsageDimension } from "@cloudmail/spec";
 import type { Env } from "./env.ts";
 import { dayOf } from "./util.ts";
 
 export type Param = string | number | null | boolean;
-export type DimKind = RateDimension | "feature" | "mailbox";
+export type DimKind = Exclude<UsageDimension, "product"> | "mailbox";
 
 export class Meter {
   private qty = new Map<string, number>();

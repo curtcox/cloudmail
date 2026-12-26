@@ -60,9 +60,9 @@ and read what would have been sent at `/dev/outbox`.
   option that any operator could use.
 - **One source for closed sets.** Shared vocabularies (scopes, roles, action kinds, route types,
   outbox/approval statuses, rule scopes/kinds/states, filter actions/matches, limit levels/directions,
-  rate dimensions, mirror sources, webhook events) live in `@cloudmail/spec`. Checked by
-  `pnpm run check:dup` (`scripts/check-closed-sets.ts` forbids repeating them as inline arrays or
-  unions outside `spec/`, and `jscpd` forbids copy-paste clones at 45+ tokens), `pnpm run lint`
+  rate and usage dimensions, mirror sources, webhook events, AI features) live in `@cloudmail/spec`. Checked by
+  `pnpm run check:dup` (`scripts/check-closed-sets.ts` forbids repeating any string list the spec exports as an inline array,
+  union or `<option>` menu outside `spec/`, and `jscpd` forbids copy-paste clones at 45+ tokens), `pnpm run lint`
   (`@typescript-eslint/switch-exhaustiveness-check`), and `worker/test/schema-enums.test.ts`
   (compares migrated SQL `CHECK (... IN (...))` constraints against `spec`).
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler

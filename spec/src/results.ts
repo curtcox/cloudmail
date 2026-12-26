@@ -3,7 +3,7 @@
 // missing here answers `any`; add it when something reads its result.
 import type { Role } from "./actions.ts";
 import type { FunctionManifest } from "./functions.ts";
-import type { AutomationState, ApprovalStatus, FilterAction, FilterMatch, LimitDirection, LimitLevel, MirrorSource, OperationInputs, OperationName, OutboxStatus, RateDimension, Route, RuleKind, RuleScope } from "./operations.ts";
+import type { AiFeature, AutomationState, ApprovalStatus, FilterAction, FilterMatch, LimitDirection, LimitLevel, MirrorSource, OperationInputs, OperationName, OutboxStatus, RateDimension, Route, RuleKind, RuleScope } from "./operations.ts";
 import type { Action, Rule } from "./rules.ts";
 
 type Page<K extends string, T> = Record<K, T[]> & { next_cursor: string | null };
@@ -104,7 +104,6 @@ export interface User {
 export interface Filter { id: string; action: FilterAction; match: FilterMatch; value: string; note: string; hits: number; created_by: string; created_at: number }
 export interface AuditEntry { id: number; at: number; actor: string; credential_id: string | null; action: string; target: string; detail: Record<string, unknown> }
 
-export type AiFeature = "assistant" | "classify" | "summarize" | "semantic_search" | "spam";
 export interface Settings {
   dmarc_reject: boolean;
   spf_fail_label: string;
