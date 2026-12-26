@@ -1,28 +1,22 @@
-import { AI_FEATURES, FILTER_ACTIONS, FILTER_MATCHES, INVITE_ROLES, LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type FilterAction, type FilterMatch, type HourRates, type LimitDirection, type LimitLevel, type OperationInputs, type OperationName, type RateDimension, type ResultOf, type Role, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
+import { AI_FEATURES, FILTER_ACTIONS, FILTER_MATCHES, INVITE_ROLES, LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type FilterAction, type FilterMatch, type HourRates, type LimitDirection, type LimitLevel, type OperationInputs, type RateDimension, type Role, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
 import { Choice } from "../choice.tsx";
 import { when } from "../format.ts";
 import { FileLink } from "../link.tsx";
+import { Loading, useOp } from "../load.tsx";
 import { refreshSidebar } from "../sidebar.ts";
-import { listVersion, toast } from "../state.ts";
+import { toast } from "../state.ts";
 
 const usd = (n: number | null | undefined) => (n == null ? "—" : n < 0.01 && n > 0 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
 const num = (n: number) => n.toLocaleString();
 
-function useOp<N extends OperationName>(name: N, input: OperationInputs[N], deps: unknown[] = []): [ResultOf<N> | null, () => void] {
-  const [v, setV] = useState<ResultOf<N> | null>(null);
-  const [n, setN] = useState(0);
-  useEffect(() => { call(name, input).then(setV).catch(() => {}); }, [name, n, listVersion.value, ...deps]);
-  return [v, () => setN((x) => x + 1)];
-}
-
 /** Run a change, show it, refresh. */
-async function change(f: () => Promise<unknown>, done: string, reload: () => void) {
+async function change(f: () => Promise<unknown>, done: string, load: { reload: () => Promise<void> }) {
   await f();
   toast(done);
-  reload();
+  void load.reload();
   void refreshSidebar();
 }
 
@@ -30,17 +24,18 @@ const RECEIVING_OK: ReadonlySet<RoutingStatus> = new Set(["enabled", "mx_ok"]);
 const SENDING_OK: ReadonlySet<SendingStatus> = new Set(["ready", "dkim_ok"]);
 
 function Addresses() {
-  const [domains, reloadD] = useOp("list_domains", {});
-  const [addrs, reloadA] = useOp("list_addresses", {});
-  const [boxes, reloadB] = useOp("list_all_mailboxes", {});
-  const reload = () => { reloadD(); reloadA(); reloadB(); };
+  const [domains, domainsLoad] = useOp("list_domains", {});
+  const [addrs, addrsLoad] = useOp("list_addresses", {});
+  const [boxes, boxesLoad] = useOp("list_all_mailboxes", {});
+  const loads = [domainsLoad, addrsLoad, boxesLoad];
+  const load = { reload: async () => { await Promise.all(loads.map((l) => l.reload())); } };
   const [dom, setDom] = useState("");
   const [configure, setConfigure] = useState(true);
   const [addr, setAddr] = useState("");
   const [target, setTarget] = useState("new");
   const [fwd, setFwd] = useState("");
   const [send, setSend] = useState(true);
-  if (!domains || !addrs || !boxes) return <div class="loading">Loading…</div>;
+  if (!domains || !addrs || !boxes) return <Loading of={loads} />;
   const boxName = (id: string) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id;
   const addAddress = async (e: Event) => {
     e.preventDefault();
@@ -48,7 +43,7 @@ function Addresses() {
     if (target === "forward") routes = [{ type: "forward", target: fwd }];
     else if (target === "new") { const local = addr.split("@")[0] || addr; const mb = await call("create_mailbox", { name: local }); routes = [{ type: "mailbox", target: mb.id }]; }
     else routes = [{ type: "mailbox", target }];
-    await change(() => call("create_address", { address: addr, routes, send_allowed: send && target !== "forward" }), `Added ${addr}`, reload);
+    await change(() => call("create_address", { address: addr, routes, send_allowed: send && target !== "forward" }), `Added ${addr}`, load);
     setAddr("");
   };
   return (
@@ -61,10 +56,10 @@ function Addresses() {
             <tr><td><b>{d.name}</b></td><td><span class={`chip ${RECEIVING_OK.has(d.routing_status) ? "good" : "bad"}`}>{d.routing_status}</span></td><td><span class={`chip ${SENDING_OK.has(d.sending_status) ? "good" : ""}`}>{d.sending_status}</span></td>
               <td>{d.dns.problems?.length ? <ul class="risks">{d.dns.problems.map((p) => <li class="warn small">{p}</li>)}</ul> : d.checked_at ? <span class="chip good">ok</span> : <span class="muted small">not checked</span>}</td>
               <td>{d.addresses}</td>
-              <td><button class="btn small" onClick={() => change(() => call("check_domain", { id: d.id }), "Checked", reload)}>Check</button></td></tr>
+              <td><button class="btn small" onClick={() => change(() => call("check_domain", { id: d.id }), "Checked", load)}>Check</button></td></tr>
           ))}
         </tbody></table>
-        <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("add_domain", { name: dom, configure }), `Added ${dom}`, reload).then(() => setDom("")); }}>
+        <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("add_domain", { name: dom, configure }), `Added ${dom}`, load).then(() => setDom("")); }}>
           <input value={dom} onInput={(e) => setDom((e.target as HTMLInputElement).value)} placeholder="example.com" required />
           {domains.cloudflare_api && <label class="small"><input type="checkbox" checked={configure} onChange={(e) => setConfigure((e.target as HTMLInputElement).checked)} /> Turn on Email Routing and point the catch-all here</label>}
           <button class="btn" type="submit">Add domain</button>
@@ -76,9 +71,9 @@ function Addresses() {
           {addrs.addresses.map((a) => (
             <tr class={a.enabled ? "" : "muted"}><td><b>{a.address}</b>{a.display_name && <div class="muted small">{a.display_name}</div>}</td>
               <td>{a.routes.map((r) => <span class="chip">{r.type === "mailbox" ? `→ ${boxName(r.target)}` : `${r.type} → ${r.target}`}</span>)}</td>
-              <td><input type="checkbox" aria-label="Can send" checked={a.send_allowed} onChange={(e) => change(() => call("update_address", { id: a.id, send_allowed: (e.target as HTMLInputElement).checked }), "Saved", reload)} /></td>
-              <td><input type="checkbox" aria-label="Enabled" checked={a.enabled} onChange={(e) => change(() => call("update_address", { id: a.id, enabled: (e.target as HTMLInputElement).checked }), "Saved", reload)} /></td>
-              <td><button class="btn small subtle" onClick={() => { if (confirm(`Delete ${a.address}? Mail to it will be rejected.`)) void change(() => call("delete_address", { id: a.id }), "Deleted", reload); }}>Delete</button></td></tr>
+              <td><input type="checkbox" aria-label="Can send" checked={a.send_allowed} onChange={(e) => change(() => call("update_address", { id: a.id, send_allowed: (e.target as HTMLInputElement).checked }), "Saved", load)} /></td>
+              <td><input type="checkbox" aria-label="Enabled" checked={a.enabled} onChange={(e) => change(() => call("update_address", { id: a.id, enabled: (e.target as HTMLInputElement).checked }), "Saved", load)} /></td>
+              <td><button class="btn small subtle" onClick={() => { if (confirm(`Delete ${a.address}? Mail to it will be rejected.`)) void change(() => call("delete_address", { id: a.id }), "Deleted", load); }}>Delete</button></td></tr>
           ))}
         </tbody></table>
         <form class="inline" onSubmit={addAddress}>
@@ -105,28 +100,28 @@ function Addresses() {
 }
 
 function People() {
-  const [u, reload] = useOp("list_users", {});
-  const [boxes] = useOp("list_all_mailboxes", {});
+  const [u, load] = useOp("list_users", {});
+  const [boxes, boxesLoad] = useOp("list_all_mailboxes", {});
   const [role, setRole] = useState<Exclude<Role, "owner">>("member");
   const [name, setName] = useState("");
   const [mbs, setMbs] = useState<string[]>([]);
   const [link, setLink] = useState("");
-  if (!u || !boxes) return <div class="loading">Loading…</div>;
+  if (!u || !boxes) return <Loading of={[load, boxesLoad]} />;
   return (
     <div class="card">
       <h2>People</h2>
       <table class="grid"><thead><tr><th>Name</th><th>Role</th><th>Mailboxes</th><th>Devices and agents</th><th /></tr></thead><tbody>
         {u.users.map((x) => (
           <tr><td><b>{x.name}</b><div class="muted small">{x.dba_account ?? x.local_name ?? ""}</div></td>
-            <td><Choice value={x.role} options={ROLES} onPick={(r) => change(() => call("update_user", { id: x.id, role: r }), "Saved", reload)} /></td>
+            <td><Choice value={x.role} options={ROLES} onPick={(r) => change(() => call("update_user", { id: x.id, role: r }), "Saved", load)} /></td>
             <td>{x.mailboxes.map((id) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id).join(", ")}</td>
             <td>{x.credentials.map((c) => <div class="small">{c.name} <span class="muted">({c.kind}, {when(c.last_seen_at)})</span></div>)}</td>
-            <td><button class="btn small subtle" onClick={() => { if (confirm(`Remove ${x.name}? Their sessions and agent credentials stop working.`)) void change(() => call("remove_user", { id: x.id }), "Removed", reload); }}>Remove</button></td></tr>
+            <td><button class="btn small subtle" onClick={() => { if (confirm(`Remove ${x.name}? Their sessions and agent credentials stop working.`)) void change(() => call("remove_user", { id: x.id }), "Removed", load); }}>Remove</button></td></tr>
         ))}
       </tbody></table>
       {u.pending_invites.length > 0 && <p class="muted small">Pending invites: {u.pending_invites.map((i) => `${i.name || "unnamed"} (${i.role}, expires ${when(i.expires_at)})`).join(", ")}</p>}
       <h3>Invite someone</h3>
-      <form class="inline" onSubmit={async (e) => { e.preventDefault(); const r = await call("create_invite", { role, ...(name ? { name } : {}), mailboxes: mbs }); setLink(r.url); reload(); }}>
+      <form class="inline" onSubmit={async (e) => { e.preventDefault(); const r = await call("create_invite", { role, ...(name ? { name } : {}), mailboxes: mbs }); setLink(r.url); void load.reload(); }}>
         <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Name (optional)" />
         <Choice value={role} options={INVITE_ROLES} onPick={setRole} />
         <select multiple onChange={(e) => setMbs([...(e.target as HTMLSelectElement).selectedOptions].map((o) => o.value))} aria-label="Mailboxes">{boxes.mailboxes.map((b) => <option value={b.id} selected={mbs.includes(b.id)}>{b.name}</option>)}</select>
@@ -154,14 +149,14 @@ function Spark({ series, keys }: { series: HourRates[]; keys: [keyof HourRates, 
 function Rates() {
   const [hours, setHours] = useState(24);
   const [by, setBy] = useState<RateDimension>("address");
-  const [r] = useOp("get_rates", { hours, by }, [hours, by]);
-  const [l, reloadL] = useOp("list_limits", {});
+  const [r, ratesLoad] = useOp("get_rates", { hours, by });
+  const [l, limitsLoad] = useOp("list_limits", {});
   const [level, setLevel] = useState<LimitLevel>("address");
   const [key, setKey] = useState("");
   const [dir, setDir] = useState<LimitDirection>("outbound");
   const [pm, setPm] = useState(10);
   const [pd, setPd] = useState(500);
-  if (!r || !l) return <div class="loading">Loading…</div>;
+  if (!r || !l) return <Loading of={[ratesLoad, limitsLoad]} />;
   const rep = r.reputation;
   const setLimit = async (e: Event) => {
     e.preventDefault();
@@ -169,7 +164,7 @@ function Rates() {
     const preview = await call("set_limit", input, { dryRun: true });
     const before = preview.before ? `${preview.before.per_minute}/min, ${preview.before.per_day}/day` : "the default";
     if (!confirm(`Change ${dir} ${level}${key ? ` ${key}` : ""} from ${before} to ${pm}/min, ${pd}/day?`)) return;
-    await change(() => call("set_limit", input), "Limit saved", reloadL);
+    await change(() => call("set_limit", input), "Limit saved", limitsLoad);
   };
   return (
     <>
@@ -190,7 +185,7 @@ function Rates() {
       </div>
       <div class="card">
         <h2>Limits</h2>
-        {l.paused.length > 0 && (<><h3>Paused senders</h3><table class="grid"><tbody>{l.paused.map((p) => <tr class="bad"><td><b>{p.key}</b></td><td>{p.reason}</td><td>{when(p.at)}</td><td><button class="btn small" onClick={() => change(() => call("resume_sender", { key: p.key }), "Resumed", reloadL)}>Resume</button></td></tr>)}</tbody></table></>)}
+        {l.paused.length > 0 && (<><h3>Paused senders</h3><table class="grid"><tbody>{l.paused.map((p) => <tr class="bad"><td><b>{p.key}</b></td><td>{p.reason}</td><td>{when(p.at)}</td><td><button class="btn small" onClick={() => change(() => call("resume_sender", { key: p.key }), "Resumed", limitsLoad)}>Resume</button></td></tr>)}</tbody></table></>)}
         <table class="grid"><thead><tr><th>Direction</th><th>Level</th><th>Key</th><th>Per minute</th><th>Per day</th><th>Usage</th></tr></thead><tbody>
           {[...l.defaults, ...l.overrides].map((x) => <tr><td>{x.direction}</td><td>{x.level}</td><td>{x.key === "*" ? <span class="muted">each</span> : x.key}</td><td>{num(x.per_minute)}</td><td>{num(x.per_day)}</td><td class="small muted">{"source" in x ? x.source : x.usage ? `${x.usage.minute}/min, ${x.usage.day}/day` : ""}</td></tr>)}
         </tbody></table>
@@ -208,17 +203,17 @@ function Rates() {
 }
 
 function Costs() {
-  const [c, reload] = useOp("get_costs", {});
+  const [c, load] = useOp("get_costs", {});
   const [budget, setBudget] = useState<number | null>(null);
   const [warnAt, setWarnAt] = useState(0.8);
   useEffect(() => { if (c?.budget) { setBudget(c.budget.monthly_usd ?? 0); setWarnAt(c.budget.warn_at ?? 0.8); } }, [c]);
-  if (!c) return <div class="loading">Loading…</div>;
+  if (!c) return <Loading of={[load]} />;
   const b = c.budget;
   const products = c.modelled.products.filter((p) => p.qty > 0 || p.modelled_usd > 0);
   return (
     <>
       <div class="card">
-        <div class="toolbar"><h2>Cloudflare costs, {c.month}</h2><span class="spacer" /><button class="btn small" onClick={() => change(() => call("refresh_costs"), "Fetched billing data", reload)}>Fetch billed usage</button></div>
+        <div class="toolbar"><h2>Cloudflare costs, {c.month}</h2><span class="spacer" /><button class="btn small" onClick={() => change(() => call("refresh_costs"), "Fetched billing data", load)}>Fetch billed usage</button></div>
         <div class="stats">
           <div><b>{usd(c.modelled.total_usd)}</b><span>so far (modelled, day {c.days_elapsed} of {c.days_in_month})</span></div>
           <div><b>{usd(c.modelled.projected_usd)}</b><span>projected for the month</span></div>
@@ -244,7 +239,7 @@ function Costs() {
       <div class="card">
         <h2>Budget</h2>
         <p class="small">At the budget, AI features and functions stop and sending is limited to a small daily reserve. Mail keeps arriving. Set a Cloudflare billing alert too: this budget follows the model, not the bill.</p>
-        <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("set_budget", { monthly_usd: budget ?? 0, warn_at: warnAt }), "Budget saved", reload); }}>
+        <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("set_budget", { monthly_usd: budget ?? 0, warn_at: warnAt }), "Budget saved", load); }}>
           <label>Monthly $ <input type="number" min={0} step="0.5" value={budget ?? 0} onInput={(e) => setBudget(+(e.target as HTMLInputElement).value)} /></label>
           <label>Warn at <select value={warnAt} onChange={(e) => setWarnAt(+(e.target as HTMLSelectElement).value)}>{[0.5, 0.75, 0.8, 0.9].map((v) => <option value={v}>{v * 100}%</option>)}</select></label>
           <button class="btn" type="submit">Save</button>
@@ -256,19 +251,19 @@ function Costs() {
 }
 
 function Filters() {
-  const [f, reload] = useOp("list_filters", {});
+  const [f, load] = useOp("list_filters", {});
   const [action, setAction] = useState<FilterAction>("block");
   const [match, setMatch] = useState<FilterMatch>("domain");
   const [value, setValue] = useState("");
-  if (!f) return <div class="loading">Loading…</div>;
+  if (!f) return <Loading of={[load]} />;
   return (
     <div class="card">
       <h2>Block and allow lists</h2>
       <p class="muted small">Checked before anything else when mail arrives. Allow wins over block.</p>
       <table class="grid"><thead><tr><th /><th>Match</th><th>Value</th><th>Hits</th><th>Note</th><th /></tr></thead><tbody>
-        {f.filters.map((x) => <tr><td><span class={`chip ${x.action === "block" ? "bad" : "good"}`}>{x.action}</span></td><td>{x.match}</td><td><b>{x.value}</b></td><td>{x.hits}</td><td>{x.note}</td><td><button class="btn small subtle" onClick={() => change(() => call("delete_filter", { id: x.id }), "Removed", reload)}>Remove</button></td></tr>)}
+        {f.filters.map((x) => <tr><td><span class={`chip ${x.action === "block" ? "bad" : "good"}`}>{x.action}</span></td><td>{x.match}</td><td><b>{x.value}</b></td><td>{x.hits}</td><td>{x.note}</td><td><button class="btn small subtle" onClick={() => change(() => call("delete_filter", { id: x.id }), "Removed", load)}>Remove</button></td></tr>)}
       </tbody></table>
-      <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("create_filter", { action, match, value }), "Added", reload).then(() => setValue("")); }}>
+      <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("create_filter", { action, match, value }), "Added", load).then(() => setValue("")); }}>
         <Choice value={action} options={FILTER_ACTIONS} onPick={setAction} />
         <Choice value={match} options={FILTER_MATCHES} onPick={setMatch} />
         <input value={value} onInput={(e) => setValue((e.target as HTMLInputElement).value)} required placeholder={match === "ip" ? "203.0.113.7" : match === "domain" ? "spammy.example" : "someone@spammy.example"} />
@@ -281,10 +276,10 @@ function Filters() {
 const AI_FEATURE_LABELS: Record<AiFeature, string> = { assistant: "Rule assistant and AI review", classify: "Classify mail for rules", summarize: "Summaries", semantic_search: "Semantic search", spam: "Spam scoring" };
 
 function Settings() {
-  const [s, reload] = useOp("get_settings", {});
-  const [sub, reloadSub] = useOp("get_subetha", {});
-  if (!s || !sub) return <div class="loading">Loading…</div>;
-  const set = (patch: OperationInputs["update_settings"]) => change(() => call("update_settings", patch), "Saved", reload);
+  const [s, load] = useOp("get_settings", {});
+  const [sub, subLoad] = useOp("get_subetha", {});
+  if (!s || !sub) return <Loading of={[load, subLoad]} />;
+  const set = (patch: OperationInputs["update_settings"]) => change(() => call("update_settings", patch), "Saved", load);
   return (
     <>
       <div class="card">
@@ -308,7 +303,7 @@ function Settings() {
         <p class="small">Webhook for SubEtha to call: <code>{sub.inbound_webhook.url}</code> · signing secret {sub.inbound_webhook.secret}</p>
         {sub.mirrors.length > 0 && <p class="small">Mirrored to Chat: {sub.mirrors.map((m) => m.topic).join(", ")}</p>}
         <details><summary>Configuration</summary><pre class="code">{JSON.stringify(sub, null, 2)}</pre><p class="muted small">Change with <code>set_subetha</code> and <code>create_mirror</code> through the API or MCP.</p></details>
-        <button class="btn small" onClick={reloadSub}>Refresh</button>
+        <button class="btn small" onClick={() => subLoad.reload()}>Refresh</button>
       </div>
       <div class="card">
         <h2>Export</h2>
@@ -320,17 +315,16 @@ function Settings() {
 
 function Audit() {
   const [action, setAction] = useState("");
-  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  useEffect(() => { call("list_audit", action ? { action } : {}).then((r) => { setEntries(r.entries); setCursor(r.next_cursor); }); }, [action, listVersion.value]);
-  if (!entries) return <div class="loading">Loading…</div>;
+  const input = action ? { action } : {};
+  const [log, load] = useOp("list_audit", input);
+  if (!log) return <Loading of={[load]} />;
   return (
     <div class="card">
       <div class="toolbar"><h2>Audit log</h2><span class="spacer" /><input value={action} onChange={(e) => setAction((e.target as HTMLInputElement).value)} placeholder="Filter by action, e.g. limit.set or rule.*" /></div>
       <table class="grid"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>
-        {entries.map((e) => <tr><td class="small">{new Date(e.at).toLocaleString()}</td><td>{e.actor}{e.credential_id && <div class="muted small">{e.credential_id}</div>}</td><td><code>{e.action}</code></td><td class="small">{e.target}</td><td class="small mono">{Object.keys(e.detail).length ? JSON.stringify(e.detail) : ""}</td></tr>)}
+        {log.entries.map((e) => <tr><td class="small">{new Date(e.at).toLocaleString()}</td><td>{e.actor}{e.credential_id && <div class="muted small">{e.credential_id}</div>}</td><td><code>{e.action}</code></td><td class="small">{e.target}</td><td class="small mono">{Object.keys(e.detail).length ? JSON.stringify(e.detail) : ""}</td></tr>)}
       </tbody></table>
-      {cursor && <button class="btn more" onClick={async () => { const r = await call("list_audit", { ...(action ? { action } : {}), cursor }); setEntries([...entries, ...r.entries]); setCursor(r.next_cursor); }}>Older</button>}
+      {log.next_cursor && <button class="btn more" onClick={async () => { const r = await call("list_audit", { ...input, cursor: log.next_cursor! }); load.set({ ...r, entries: [...log.entries, ...r.entries] }); }}>Older</button>}
     </div>
   );
 }

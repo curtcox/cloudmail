@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { call } from "./api.ts";
+import { call, fetchText } from "./api.ts";
 import { Admin } from "./views/admin.tsx";
 import { Compose } from "./views/compose.tsx";
 import { Mail, Drafts, Outbox } from "./views/mail.tsx";
 import { Approvals, Rules } from "./views/rules.tsx";
 import { configureReports, openReport, reporting } from "./problems.ts";
+import { Loading, useLoad } from "./load.tsx";
 import { refreshSidebar } from "./sidebar.ts";
 import { ADMIN_TABS, go, href, lastList, route } from "./router.ts";
 import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
@@ -204,26 +205,25 @@ function NotConnected({ reason }: { reason: string }) {
 }
 
 export function App() {
-  const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState("");
+  const [ready, start] = useLoad(async () => {
+    if (!config.embedded) {
+      const cfg = JSON.parse((await fetchText("/auth/config")).text);
+      authConfig.value = cfg;
+      configureReports(cfg.problem_reports);
+    }
+    try {
+      me.value = await call("whoami", {}, { quiet: true });
+      await refreshSidebar();
+    } catch (e) { me.value = null; setFailure(e instanceof Error ? e.message : String(e)); }
+    return true;
+  }, "start");
   useEffect(() => {
-    (async () => {
-      if (!config.embedded) {
-        const cfg = await (await send("/auth/config")).json();
-        authConfig.value = cfg;
-        configureReports(cfg.problem_reports);
-      }
-      try {
-        me.value = await call("whoami", {}, { quiet: true });
-        await refreshSidebar();
-      } catch (e) { me.value = null; setFailure(e instanceof Error ? e.message : String(e)); }
-      setReady(true);
-    })();
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
   useLive();
-  if (!ready) return <div class="loading">Loading…</div>;
+  if (!ready) return <Loading of={[start]} />;
   if (!me.value) return <>{config.embedded ? <NotConnected reason={failure} /> : <SignIn />}<Toasts /></>;
   const r = route.value;
   return (

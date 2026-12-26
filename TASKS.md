@@ -125,6 +125,10 @@ From an audit on 2026-12-26.
   As built, every request verifies offline against a status list cached for DBA_STATUS_TTL (300 s by default), so revoking an agent at devicebasedauth.org takes up to five minutes. Options: keep that; check online for those operations, which costs a request each and needs a devicebasedauth.org API key as a new secret; or fetch the status list afresh for those operations, which needs no key. The issuer's event webhook alone is not enough: the verifier remembers pushed revocations per isolate.
 - [x] Update packages within their major versions ^dep-minor who:claude needs:ts done:2026-12-26
   wrangler 4.177.0, @cloudflare/vitest-plugin 1.13.2, workers-types, postal-mime 4.3.0 and typescript-eslint 8.77.0; the rest were already the latest of their major. Tests, e2e and a dry-run deploy pass on them.
+- [x] Typecheck and lint the build, deploy and check scripts ^scripts-typecheck who:claude needs:ts done:2026-12-26
+  No tsconfig covered scripts/ or spec/scripts, so nothing checked them. ESLint now also refuses a promise nobody waits for, everywhere.
+- [x] A view that fails to load should say so ^load-failures who:claude needs:ts,tests done:2026-12-26
+  Found by the promise rule. Most views said "Loading…" for ever, the conversation list said "Nothing in your inbox.", and a message body that couldn't be fetched showed the error's JSON as the message. Every view now loads through useLoad or useOp (ui/src/load.tsx), which also drops an answer that arrives after a newer request; `Loading` shows the failure with "Try again".
 - [ ] Which major package updates to take, and when? ^dep-majors who:curt needs:decide
   Behind by a major version on 2026-12-26: hono 4 → 5 and preact 10 → 11 (both shipped), vite 7 → 8, vitest 4 → 5, TypeScript 5.9 → 7. @types/node stays at 22 to match the Node the repository supports. No open security alert needs any of them.
 - [ ] Extract the operation-list generator into a shared package? ^op-list-package who:curt needs:decide

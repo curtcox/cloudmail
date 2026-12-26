@@ -62,7 +62,7 @@ export function build(instance: string, env: string, out: string, buildOpts: Bui
   const commit = run("git", ["rev-parse", "HEAD"], true).trim();
   const dirty = run("git", ["status", "--porcelain", "--untracked-files=no"], true).trim() !== "";
   const version = (JSON.parse(readFileSync(join(REPO_ROOT, "spec/package.json"), "utf8")) as { version: string }).version;
-  const hashes = Object.fromEntries(files(dir).map((f) => [relative(dir, f), createHash("sha256").update(readFileSync(f)).digest("hex")]).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const hashes = Object.fromEntries(files(dir).sort().map((f) => [relative(dir, f), createHash("sha256").update(readFileSync(f)).digest("hex")]));
   const arch_checks = buildOpts.skipChecks
     ? { status: "skipped" as const, override: "--skip-checks" }
     : { status: "passed" as const, tools: archToolVersions() };

@@ -1,14 +1,14 @@
-import { isCancellable, type Draft, type Message, type OutboxEntry, type Thread, type ThreadSummary } from "@cloudmail/spec";
-import { useEffect, useState } from "preact/hooks";
+import { isCancellable, type Message } from "@cloudmail/spec";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { call, fetchText } from "../api.ts";
 import { size, when } from "../format.ts";
 import { FileLink } from "../link.tsx";
+import { Loading, useLoad, useOp } from "../load.tsx";
 import { config, inlineProxiedImages, send } from "../transport.ts";
 import { refreshSidebar } from "../sidebar.ts";
 import { go, href, lastList, type Route } from "../router.ts";
 import { replyInit } from "../reply.ts";
 import { composeState, listVersion, mailboxes, toast } from "../state.ts";
-
 
 type MailRoute = Extract<Route, { view: "mail" }>;
 
@@ -25,18 +25,12 @@ async function modifyThreads(ids: string[], change: Record<string, unknown>, und
 }
 
 function ThreadList({ mailbox, q }: { mailbox: string; q: string }) {
-  const [threads, setThreads] = useState<ThreadSummary[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
   const [focus, setFocus] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const params = { q, ...(mailbox !== "all" ? { mailbox } : {}) };
+  const [page, load] = useOp("list_threads", params);
+  const threads = page?.threads;
   useEffect(() => { lastList.value = { mailbox, q }; }, [mailbox, q]);
-  useEffect(() => {
-    let live = true;
-    call("list_threads", params).then((r) => { if (live) { setThreads(r.threads); setCursor(r.next_cursor); setWarnings(r.warnings ?? []); } }).catch(() => setThreads([]));
-    return () => { live = false; };
-  }, [mailbox, q, listVersion.value]);
   useEffect(() => { setFocus(0); setSelected(new Set()); }, [mailbox, q]);
   const targets = () => (selected.size ? [...selected] : threads?.[focus] ? [threads[focus]!.id] : []);
   useEffect(() => {
@@ -56,12 +50,12 @@ function ThreadList({ mailbox, q }: { mailbox: string; q: string }) {
     return () => document.removeEventListener("cm-key", h);
   }, [threads, focus, selected]);
   const more = async () => {
-    if (!cursor) return;
-    const r = await call("list_threads", { ...params, cursor });
-    setThreads([...(threads ?? []), ...r.threads]);
-    setCursor(r.next_cursor);
+    if (!page?.next_cursor) return;
+    const r = await call("list_threads", { ...params, cursor: page.next_cursor });
+    load.set({ ...page, threads: [...page.threads, ...r.threads], next_cursor: r.next_cursor });
   };
-  if (!threads) return <div class="loading">Loading…</div>;
+  if (!page || !threads) return <Loading of={[load]} />;
+  const warnings = page.warnings ?? [];
   return (
     <section class="list" aria-label="Conversations">
       <div class="toolbar">
@@ -89,31 +83,29 @@ function ThreadList({ mailbox, q }: { mailbox: string; q: string }) {
           ))}
         </ul>
       )}
-      {cursor && <button class="btn more" onClick={more}>Older</button>}
+      {page.next_cursor && <button class="btn more" onClick={more}>Older</button>}
     </section>
   );
 }
 
 function HtmlBody({ id }: { id: string }) {
-  const [doc, setDoc] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState(false);
   const [images, setImages] = useState(false);
-  useEffect(() => {
+  const [body, load] = useLoad(async () => {
     // A srcdoc frame doesn't get the response's CSP header, so the same policy goes in as a meta tag:
     // nothing loads except inline styles and images through this instance's signed proxy. Embedded,
     // the proxy is behind the host's transport, so images are fetched through it and inlined, and
     // the frame loads nothing at all.
     const csp = `default-src 'none'; img-src data:${config.embedded ? "" : ` ${location.origin}/v1/image-proxy`}; style-src 'unsafe-inline'; font-src data:; form-action 'none'`;
-    let live = true;
-    fetchText(`/v1/messages/${id}/html${images ? "?images=true" : ""}`).then(async ({ text: fetched, headers }) => {
-      const text = config.embedded ? await inlineProxiedImages(fetched, send) : fetched;
-      if (!live) return;
-      setDoc(`<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d2433;word-wrap:break-word}img{max-width:100%;height:auto}</style>${text}`);
-      setBlocked(headers.get("x-blocked-images") !== "0" && headers.get("x-blocked-images") !== null);
-    });
-    return () => { live = false; };
+    const { text: fetched, headers } = await fetchText(`/v1/messages/${id}/html${images ? "?images=true" : ""}`);
+    const text = config.embedded ? await inlineProxiedImages(fetched, send) : fetched;
+    const blocked = headers.get("x-blocked-images");
+    return {
+      doc: `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d2433;word-wrap:break-word}img{max-width:100%;height:auto}</style>${text}`,
+      blocked: blocked !== "0" && blocked !== null,
+    };
   }, [id, images]);
-  if (doc === null) return <div class="loading">Loading…</div>;
+  if (!body) return <Loading of={[load]} />;
+  const { doc, blocked } = body;
   return (
     <div>
       {blocked && !images && <p class="notice small">Remote images are hidden to protect your privacy. <button class="link" onClick={() => setImages(true)}>Show images</button></p>}
@@ -157,17 +149,15 @@ function MessageView({ m, open, onToggle, onReply }: { m: Message; open: boolean
 }
 
 function ThreadView({ id, mailbox }: { id: string; mailbox: string }) {
-  const [t, setT] = useState<Thread | null>(null);
+  const [t, load] = useOp("get_thread", { id });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const list = lastList.value;
-  useEffect(() => {
-    call("get_thread", { id }).then((r) => {
-      setT(r);
-      const msgs = r.messages;
-      setOpen(new Set([...msgs.filter((m) => m.unread).map((m) => m.id), msgs[msgs.length - 1]?.id].filter(Boolean) as string[]));
-      if (msgs.some((m) => m.unread)) call("modify_thread", { id, read: true }, { quiet: true }).then(() => refreshSidebar());
-    }).catch(() => setT(null));
-  }, [id, listVersion.value]);
+  useLayoutEffect(() => {
+    if (!t) return;
+    const msgs = t.messages;
+    setOpen(new Set([...msgs.filter((m) => m.unread).map((m) => m.id), msgs[msgs.length - 1]?.id].filter(Boolean) as string[]));
+    if (msgs.some((m) => m.unread)) void call("modify_thread", { id: t.id, read: true }, { quiet: true }).then(() => refreshSidebar());
+  }, [t]);
   const back = () => go({ view: "mail", mailbox: list.mailbox || mailbox, q: list.q, thread: null });
   const reply = (m: Message, mode: "reply" | "all" | "forward") => {
     composeState.value = replyInit(m, mode, mailboxes.value.flatMap((b) => b.addresses.map((a) => a.address)));
@@ -177,17 +167,17 @@ function ThreadView({ id, mailbox }: { id: string; mailbox: string }) {
       const k = (e as CustomEvent<string>).detail;
       const last = t?.messages[t.messages.length - 1];
       if (k === "u") back();
-      else if (k === "e") modifyThreads([id], { archive: true }, { archive: false }).then(back);
-      else if (k === "#") modifyThreads([id], { trash: true }, { trash: false }).then(back);
+      else if (k === "e") void modifyThreads([id], { archive: true }, { archive: false }).then(back);
+      else if (k === "#") void modifyThreads([id], { trash: true }, { trash: false }).then(back);
       else if (k === "s") void modifyThreads([id], { star: !t?.messages.some((m) => m.starred) });
-      else if (k === "U") modifyThreads([id], { read: false }).then(back);
+      else if (k === "U") void modifyThreads([id], { read: false }).then(back);
       else if (k === "l") { const l = prompt("Label name"); if (l) void modifyThreads([id], { add_labels: [l] }); }
       else if (last && (k === "r" || k === "a" || k === "f")) reply(last, k === "r" ? "reply" : k === "a" ? "all" : "forward");
     };
     document.addEventListener("cm-key", h);
     return () => document.removeEventListener("cm-key", h);
   }, [t]);
-  if (!t) return <div class="loading">Loading…</div>;
+  if (!t) return <Loading of={[load]} />;
   const labels = [...new Set(t.messages.flatMap((m) => m.labels))];
   return (
     <section class="thread" aria-label="Conversation">
@@ -205,9 +195,9 @@ function ThreadView({ id, mailbox }: { id: string; mailbox: string }) {
 }
 
 export function Drafts() {
-  const [drafts, setDrafts] = useState<Draft[] | null>(null);
-  useEffect(() => { call("list_drafts").then((r) => setDrafts(r.drafts)); }, [listVersion.value]);
-  if (!drafts) return <div class="loading">Loading…</div>;
+  const [list, load] = useOp("list_drafts", {});
+  if (!list) return <Loading of={[load]} />;
+  const { drafts } = list;
   return (
     <section class="list">
       <h2>Drafts</h2>
@@ -225,9 +215,9 @@ export function Drafts() {
 }
 
 export function Outbox() {
-  const [rows, setRows] = useState<OutboxEntry[] | null>(null);
-  useEffect(() => { call("list_outbox").then((r) => setRows(r.outbox)); }, [listVersion.value]);
-  if (!rows) return <div class="loading">Loading…</div>;
+  const [list, load] = useOp("list_outbox", {});
+  if (!list) return <Loading of={[load]} />;
+  const rows = list.outbox;
   return (
     <section class="list">
       <h2>Outbox</h2>

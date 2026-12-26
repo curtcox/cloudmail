@@ -98,6 +98,8 @@ and read what would have been sent at `/dev/outbox`.
 - **Outbound HTTP** goes through `providerFetch` (tests stub it) and never follows redirects
   unchecked; private hosts are refused (`isPrivateHost`). Checked by `pnpm run lint`
   (`eslint.config.mjs` forbids bare `fetch` outside `worker/src/providers/http.ts`).
+- **A view loads through `useOp` or `useLoad`** (`ui/src/load.tsx`) and shows `<Loading of={…} />`
+  until it has everything, so a failed load says so and can be tried again.
 - **The UI calls operations only** through `@cloudmail/spec`'s client, as agents do; no private
   endpoints for the UI. Every request goes through `send()` in `ui/src/transport.ts` (never a
   bare `fetch`, `<img>` or link to `/v1/`), so the embedded UI works behind a gateway. Checked by

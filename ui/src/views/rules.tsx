@@ -1,8 +1,9 @@
-import { useEffect, useState } from "preact/hooks";
-import { RULE_SCHEMA, type Approval, type OperationResults, type Risk, type RuleDetail as Detail, type RuleDraft, type RuleInfo, type RuleTrace } from "@cloudmail/spec";
+import { useState } from "preact/hooks";
+import { RULE_SCHEMA, type OperationResults, type Risk, type RuleDraft } from "@cloudmail/spec";
 import { call } from "../api.ts";
 import { when } from "../format.ts";
 import { JsonLink } from "../link.tsx";
+import { Loading, useLoad, useOp } from "../load.tsx";
 import { refreshSidebar } from "../sidebar.ts";
 import { go } from "../router.ts";
 import { listVersion, mailboxes, me, toast } from "../state.ts";
@@ -75,14 +76,12 @@ function NewRule({ onDone }: { onDone: (id: string) => void }) {
 }
 
 function RuleDetail({ id }: { id: string }) {
-  const [r, setR] = useState<Detail | null>(null);
-  const [trace, setTrace] = useState<RuleTrace[]>([]);
+  const [detail, load] = useLoad(async () => ({ r: await call("get_rule", { id }), trace: (await call("rule_trace", { id, limit: 30 })).traces }), id, listVersion.value);
   const [dry, setDry] = useState<OperationResults["dry_run_rule"] | null>(null);
   const [busy, setBusy] = useState("");
-  const load = async () => { setR(await call("get_rule", { id })); setTrace((await call("rule_trace", { id, limit: 30 })).traces); };
-  useEffect(() => { void load(); }, [id, listVersion.value]);
-  if (!r) return <div class="loading">Loading…</div>;
-  const act = async (label: string, f: () => Promise<unknown>) => { setBusy(label); try { await f(); await load(); } finally { setBusy(""); } };
+  if (!detail) return <Loading of={[load]} />;
+  const { r, trace } = detail;
+  const act = async (label: string, f: () => Promise<unknown>) => { setBusy(label); try { await f(); await load.reload(); } finally { setBusy(""); } };
   const goLive = () => act("live", async () => {
     const dests = r.destinations;
     let confirm: string[] = [];
@@ -106,7 +105,7 @@ function RuleDetail({ id }: { id: string }) {
         {r.state !== "shadow" && <button class="btn" disabled={!!busy} onClick={() => act("shadow", () => call("set_rule_state", { id, state: "shadow" }))}>Shadow</button>}
         {r.state !== "live" && <button class="btn primary" disabled={!!busy || !r.review?.current} title={r.review?.current ? "" : "Review this version first"} onClick={goLive}>Go live</button>}
         {(r.state === "live" || r.state === "shadow") && <button class="btn" disabled={!!busy} onClick={() => act("pause", () => call("set_rule_state", { id, state: "paused" }))}>Pause</button>}
-        <button class="btn" disabled={!!busy} onClick={() => act("undo", async () => { const p = await call("undo_rule", { id }, { dryRun: true }); const n = Object.values(p.reverted ?? {}).reduce((a, b) => a + b, 0); if (n && confirm(`Undo ${n} change${n === 1 ? "" : "s"} from the last 7 days?`)) { await call("undo_rule", { id }); toast("Undone"); refreshSidebar(); } else if (!n) toast("Nothing to undo"); })}>Undo…</button>
+        <button class="btn" disabled={!!busy} onClick={() => act("undo", async () => { const p = await call("undo_rule", { id }, { dryRun: true }); const n = Object.values(p.reverted ?? {}).reduce((a, b) => a + b, 0); if (n && confirm(`Undo ${n} change${n === 1 ? "" : "s"} from the last 7 days?`)) { await call("undo_rule", { id }); toast("Undone"); void refreshSidebar(); } else if (!n) toast("Nothing to undo"); })}>Undo…</button>
         <span class="spacer" />
         <button class="btn subtle" onClick={async () => { if (confirm("Delete this rule? Its traces are kept.")) { await call("delete_rule", { id }); go({ view: "rules", id: null }); listVersion.value++; } }}>Delete</button>
       </div>
@@ -138,14 +137,14 @@ function RuleDetail({ id }: { id: string }) {
 }
 
 export function Rules({ id }: { id: string | null }) {
-  const [rules, setRules] = useState<RuleInfo[] | null>(null);
+  const [list, load] = useOp("list_rules", {});
+  const rules = list?.rules;
   const [creating, setCreating] = useState(false);
-  useEffect(() => { call("list_rules").then((r) => setRules(r.rules)); }, [listVersion.value, id]);
   return (
     <section class="split">
       <div class="list">
         <div class="toolbar"><h2>Rules &amp; functions</h2><span class="spacer" /><button class="btn primary small" onClick={() => { setCreating(true); go({ view: "rules", id: null }); }}>New</button></div>
-        {!rules ? <div class="loading">Loading…</div> : rules.length === 0 ? <p class="empty">No automations yet. Describe one and the assistant drafts it; nothing runs until you review and turn it on.</p> : (
+        {!rules ? <Loading of={[load]} /> : rules.length === 0 ? <p class="empty">No automations yet. Describe one and the assistant drafts it; nothing runs until you review and turn it on.</p> : (
           <ul class="threads">{rules.map((r) => (
             <li class={id === r.id ? "focus" : ""} onClick={() => { setCreating(false); go({ view: "rules", id: r.id }); }}>
               <span class={`chip state-${r.state}`}>{r.state}</span>
@@ -163,10 +162,10 @@ export function Rules({ id }: { id: string | null }) {
 }
 
 export function Approvals() {
-  const [items, setItems] = useState<Approval[] | null>(null);
-  useEffect(() => { call("list_approvals").then((r) => setItems(r.approvals)); }, [listVersion.value]);
+  const [list, load] = useOp("list_approvals", {});
   const decide = async (id: string, approve: boolean) => { await call("decide_approval", { id, approve }); toast(approve ? "Approved" : "Denied"); listVersion.value++; void refreshSidebar(); };
-  if (!items) return <div class="loading">Loading…</div>;
+  if (!list) return <Loading of={[load]} />;
+  const items = list.approvals;
   return (
     <section class="list">
       <h2>Waiting for your approval</h2>

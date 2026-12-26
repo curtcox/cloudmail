@@ -20,6 +20,7 @@ export const call = (async (name: string, input: Record<string, unknown> = {}, o
 
 export async function fetchText(path: string): Promise<{ text: string; headers: Headers }> {
   const r = await send(path);
+  if (!r.ok) throw new Error(`${path.split("?")[0]} answered ${r.status}`);
   return { text: await r.text(), headers: r.headers };
 }
 

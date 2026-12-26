@@ -120,3 +120,34 @@ test("admin menus list the spec's values and send the one picked", async ({ page
   await invite.getByRole("button", { name: "Create invite link" }).click();
   await expect(page.getByText(/Pending invites: unnamed \(admin/)).toBeVisible();
 });
+
+test("a view that can't be loaded says so, and loads when tried again", async ({ page, request }) => {
+  await signIn(page);
+  const s = subject("Still here");
+  await inject(request, { subject: s, text: "Not lost." });
+  const down = (path: string) => page.route((u) => u.pathname === path, (r) => r.fulfill({ status: 503, json: { error: { code: "internal", message: "Try later." } } }));
+  const alert = page.getByRole("alert").filter({ hasText: "couldn't be loaded" });
+
+  await down("/v1/threads");
+  await page.reload();
+  await expect(alert).toBeVisible();
+  await expect(page.getByText("Nothing in your inbox.")).toHaveCount(0);
+  await page.unrouteAll();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("option").filter({ hasText: s })).toBeVisible();
+
+  await down("/v1/admin/audit");
+  await page.goto("/#/admin/audit");
+  await expect(alert).toBeVisible();
+  await page.unrouteAll();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+
+  // Before signing in is even possible: the instance's own configuration.
+  await down("/auth/config");
+  await page.reload();
+  await expect(alert).toBeVisible();
+  await page.unrouteAll();
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+});
