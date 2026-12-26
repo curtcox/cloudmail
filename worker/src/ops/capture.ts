@@ -16,8 +16,8 @@ function requireCapture(ctx: OpCtx) {
     : `this instance sends mail through ${emailProviderName(ctx.env)}; capture operations need EMAIL_PROVIDER=capture`, { reason: "not_capture_instance" });
 }
 
-export const captureHandlers: Handlers = {
-  async inject_message(ctx, input: { to: string; from: string; raw: string }) {
+export const captureHandlers = {
+  async inject_message(ctx, input) {
     requireCapture(ctx);
     let rejected: string | null = null;
     const forwarded: string[] = [];
@@ -29,7 +29,7 @@ export const captureHandlers: Handlers = {
     return { ...outcome, rejected, would_forward: forwarded };
   },
 
-  async list_captured(ctx, input: { cursor?: string; limit?: number }) {
+  async list_captured(ctx, input) {
     requireCapture(ctx);
     ctx.meter.add("r2.class_a", 1);
     const list = await ctx.env.MAIL.list({ prefix: "capture/", limit: input.limit ?? 50, ...(input.cursor ? { cursor: input.cursor } : {}), include: ["customMetadata"] } as R2ListOptions);
@@ -37,11 +37,11 @@ export const captureHandlers: Handlers = {
     return { captured: captured.sort((a, b) => b.captured_at - a.captured_at), next_cursor: list.truncated ? list.cursor : null };
   },
 
-  async get_captured(ctx, input: { id: string }) {
+  async get_captured(ctx, input) {
     requireCapture(ctx);
     if (!/^[\w-]+$/.test(input.id)) throw new ApiError("not_found", "no such captured message");
     const obj = await r2Get(ctx, `capture/${input.id}.eml`);
     if (!obj) throw new ApiError("not_found", "no such captured message");
     return new Response(obj.body, { headers: { "content-type": "message/rfc822", "content-disposition": `attachment; filename="${input.id}.eml"`, "cache-control": "no-store" } });
   },
-};
+} satisfies Handlers;

@@ -1,6 +1,7 @@
-import { LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type HourRates, type OperationResults, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
+import { FILTER_ACTIONS, FILTER_MATCHES, INVITE_ROLES, LIMIT_DIRECTIONS, LIMIT_LEVELS, RATE_DIMENSIONS, ROLES, type AiFeature, type AuditEntry, type FilterAction, type FilterMatch, type HourRates, type LimitDirection, type LimitLevel, type OperationInputs, type OperationName, type RateDimension, type ResultOf, type Role, type Route, type RoutingStatus, type SendingStatus } from "@cloudmail/spec";
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../api.ts";
+import { Choice } from "../choice.tsx";
 import { when } from "../format.ts";
 import { FileLink } from "../link.tsx";
 import { refreshSidebar } from "../sidebar.ts";
@@ -10,8 +11,8 @@ const usd = (n: number | null | undefined) => (n == null ? "—" : n < 0.01 && n
 const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
 const num = (n: number) => n.toLocaleString();
 
-function useOp<N extends keyof OperationResults>(name: N, input: Record<string, unknown> = {}, deps: unknown[] = []): [OperationResults[N] | null, () => void] {
-  const [v, setV] = useState<OperationResults[N] | null>(null);
+function useOp<N extends OperationName>(name: N, input: OperationInputs[N], deps: unknown[] = []): [ResultOf<N> | null, () => void] {
+  const [v, setV] = useState<ResultOf<N> | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => { call(name, input).then(setV).catch(() => {}); }, [name, n, listVersion.value, ...deps]);
   return [v, () => setN((x) => x + 1)];
@@ -33,9 +34,9 @@ function Routes({ routes }: { routes: Route[] }) {
 }
 
 function Addresses() {
-  const [domains, reloadD] = useOp("list_domains");
-  const [addrs, reloadA] = useOp("list_addresses");
-  const [boxes, reloadB] = useOp("list_all_mailboxes");
+  const [domains, reloadD] = useOp("list_domains", {});
+  const [addrs, reloadA] = useOp("list_addresses", {});
+  const [boxes, reloadB] = useOp("list_all_mailboxes", {});
   const reload = () => { reloadD(); reloadA(); reloadB(); };
   const [dom, setDom] = useState("");
   const [configure, setConfigure] = useState(true);
@@ -47,7 +48,7 @@ function Addresses() {
   const boxName = (id: string) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id;
   const addAddress = async (e: Event) => {
     e.preventDefault();
-    let routes;
+    let routes: Route[];
     if (target === "forward") routes = [{ type: "forward", target: fwd }];
     else if (target === "new") { const local = addr.split("@")[0] || addr; const mb = await call("create_mailbox", { name: local }); routes = [{ type: "mailbox", target: mb.id }]; }
     else routes = [{ type: "mailbox", target }];
@@ -108,9 +109,9 @@ function Addresses() {
 }
 
 function People() {
-  const [u, reload] = useOp("list_users");
-  const [boxes] = useOp("list_all_mailboxes");
-  const [role, setRole] = useState("member");
+  const [u, reload] = useOp("list_users", {});
+  const [boxes] = useOp("list_all_mailboxes", {});
+  const [role, setRole] = useState<Exclude<Role, "owner">>("member");
   const [name, setName] = useState("");
   const [mbs, setMbs] = useState<string[]>([]);
   const [link, setLink] = useState("");
@@ -121,7 +122,7 @@ function People() {
       <table class="grid"><thead><tr><th>Name</th><th>Role</th><th>Mailboxes</th><th>Devices and agents</th><th /></tr></thead><tbody>
         {u.users.map((x) => (
           <tr><td><b>{x.name}</b><div class="muted small">{x.dba_account ?? x.local_name ?? ""}</div></td>
-            <td><select value={x.role} onChange={(e) => change(() => call("update_user", { id: x.id, role: (e.target as HTMLSelectElement).value }), "Saved", reload)}>{ROLES.map((r) => <option>{r}</option>)}</select></td>
+            <td><Choice value={x.role} options={ROLES} onPick={(r) => change(() => call("update_user", { id: x.id, role: r }), "Saved", reload)} /></td>
             <td>{x.mailboxes.map((id) => boxes.mailboxes.find((b) => b.id === id)?.name ?? id).join(", ")}</td>
             <td>{x.credentials.map((c) => <div class="small">{c.name} <span class="muted">({c.kind}, {when(c.last_seen_at)})</span></div>)}</td>
             <td><button class="btn small subtle" onClick={() => { if (confirm(`Remove ${x.name}? Their sessions and agent credentials stop working.`)) void change(() => call("remove_user", { id: x.id }), "Removed", reload); }}>Remove</button></td></tr>
@@ -131,7 +132,7 @@ function People() {
       <h3>Invite someone</h3>
       <form class="inline" onSubmit={async (e) => { e.preventDefault(); const r = await call("create_invite", { role, ...(name ? { name } : {}), mailboxes: mbs }); setLink(r.url); reload(); }}>
         <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Name (optional)" />
-        <select value={role} onChange={(e) => setRole((e.target as HTMLSelectElement).value)}><option>member</option><option>admin</option></select>
+        <Choice value={role} options={INVITE_ROLES} onPick={setRole} />
         <select multiple onChange={(e) => setMbs([...(e.target as HTMLSelectElement).selectedOptions].map((o) => o.value))} aria-label="Mailboxes">{boxes.mailboxes.map((b) => <option value={b.id} selected={mbs.includes(b.id)}>{b.name}</option>)}</select>
         <button class="btn" type="submit">Create invite link</button>
       </form>
@@ -156,12 +157,12 @@ function Spark({ series, keys }: { series: HourRates[]; keys: [keyof HourRates, 
 
 function Rates() {
   const [hours, setHours] = useState(24);
-  const [by, setBy] = useState("address");
-  const [r, reloadR] = useOp("get_rates", { hours, by }, [hours, by]);
-  const [l, reloadL] = useOp("list_limits");
-  const [level, setLevel] = useState("address");
+  const [by, setBy] = useState<RateDimension>("address");
+  const [r] = useOp("get_rates", { hours, by }, [hours, by]);
+  const [l, reloadL] = useOp("list_limits", {});
+  const [level, setLevel] = useState<LimitLevel>("address");
   const [key, setKey] = useState("");
-  const [dir, setDir] = useState("outbound");
+  const [dir, setDir] = useState<LimitDirection>("outbound");
   const [pm, setPm] = useState(10);
   const [pd, setPd] = useState(500);
   if (!r || !l) return <div class="loading">Loading…</div>;
@@ -188,7 +189,7 @@ function Rates() {
         </div>
         <Spark series={r.series} keys={[["inbound", "#2456d6"], ["outbound", "#1f9d6b"], ["rejected", "#d6452f"]]} />
         {r.totals.rejected > 0 && <p class="small">Rejected: {Object.entries(r.totals.rejected_by_reason).filter(([, n]) => n).map(([k, n]) => `${k.replace("_", " ")} ${n}`).join(", ")}</p>}
-        <h3>Busiest by <select value={by} onChange={(e) => setBy((e.target as HTMLSelectElement).value)}>{RATE_DIMENSIONS.map((b) => <option>{b}</option>)}</select></h3>
+        <h3>Busiest by <Choice value={by} options={RATE_DIMENSIONS} onPick={setBy} /></h3>
         <table class="grid"><thead><tr><th>{by}</th><th>In</th><th>Out</th></tr></thead><tbody>{(r.top ?? []).slice(0, 15).map((t) => <tr><td>{t.key}</td><td>{num(t.inbound)}</td><td>{num(t.outbound)}</td></tr>)}</tbody></table>
       </div>
       <div class="card">
@@ -198,8 +199,8 @@ function Rates() {
           {[...l.defaults, ...l.overrides].map((x) => <tr><td>{x.direction}</td><td>{x.level}</td><td>{x.key === "*" ? <span class="muted">each</span> : x.key}</td><td>{num(x.per_minute)}</td><td>{num(x.per_day)}</td><td class="small muted">{"source" in x ? x.source : x.usage ? `${x.usage.minute}/min, ${x.usage.day}/day` : ""}</td></tr>)}
         </tbody></table>
         <form class="inline" onSubmit={setLimit}>
-          <select value={dir} onChange={(e) => setDir((e.target as HTMLSelectElement).value)}>{LIMIT_DIRECTIONS.map((d) => <option>{d}</option>)}</select>
-          <select value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value)}>{LIMIT_LEVELS.map((x) => <option>{x}</option>)}</select>
+          <Choice value={dir} options={LIMIT_DIRECTIONS} onPick={setDir} />
+          <Choice value={level} options={LIMIT_LEVELS} onPick={setLevel} />
           {level !== "global" && <input value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} placeholder={level === "domain" ? "example.com" : level === "address" ? "name@example.com, or * for each" : "id, or * for each"} required />}
           <label class="small">per min <input type="number" min={0} value={pm} onInput={(e) => setPm(+(e.target as HTMLInputElement).value)} /></label>
           <label class="small">per day <input type="number" min={0} value={pd} onInput={(e) => setPd(+(e.target as HTMLInputElement).value)} /></label>
@@ -211,7 +212,7 @@ function Rates() {
 }
 
 function Costs() {
-  const [c, reload] = useOp("get_costs");
+  const [c, reload] = useOp("get_costs", {});
   const [budget, setBudget] = useState<number | null>(null);
   const [warnAt, setWarnAt] = useState(0.8);
   useEffect(() => { if (c?.budget) { setBudget(c.budget.monthly_usd ?? 0); setWarnAt(c.budget.warn_at ?? 0.8); } }, [c]);
@@ -259,9 +260,9 @@ function Costs() {
 }
 
 function Filters() {
-  const [f, reload] = useOp("list_filters");
-  const [action, setAction] = useState("block");
-  const [match, setMatch] = useState("domain");
+  const [f, reload] = useOp("list_filters", {});
+  const [action, setAction] = useState<FilterAction>("block");
+  const [match, setMatch] = useState<FilterMatch>("domain");
   const [value, setValue] = useState("");
   if (!f) return <div class="loading">Loading…</div>;
   return (
@@ -272,8 +273,8 @@ function Filters() {
         {f.filters.map((x) => <tr><td><span class={`chip ${x.action === "block" ? "bad" : "good"}`}>{x.action}</span></td><td>{x.match}</td><td><b>{x.value}</b></td><td>{x.hits}</td><td>{x.note}</td><td><button class="btn small subtle" onClick={() => change(() => call("delete_filter", { id: x.id }), "Removed", reload)}>Remove</button></td></tr>)}
       </tbody></table>
       <form class="inline" onSubmit={(e) => { e.preventDefault(); void change(() => call("create_filter", { action, match, value }), "Added", reload).then(() => setValue("")); }}>
-        <select value={action} onChange={(e) => setAction((e.target as HTMLSelectElement).value)}><option>block</option><option>allow</option></select>
-        <select value={match} onChange={(e) => setMatch((e.target as HTMLSelectElement).value)}><option>address</option><option>domain</option><option>ip</option></select>
+        <Choice value={action} options={FILTER_ACTIONS} onPick={setAction} />
+        <Choice value={match} options={FILTER_MATCHES} onPick={setMatch} />
         <input value={value} onInput={(e) => setValue((e.target as HTMLInputElement).value)} required placeholder={match === "ip" ? "203.0.113.7" : match === "domain" ? "spammy.example" : "someone@spammy.example"} />
         <button class="btn" type="submit">Add</button>
       </form>
@@ -282,10 +283,10 @@ function Filters() {
 }
 
 function Settings() {
-  const [s, reload] = useOp("get_settings");
-  const [sub, reloadSub] = useOp("get_subetha");
+  const [s, reload] = useOp("get_settings", {});
+  const [sub, reloadSub] = useOp("get_subetha", {});
   if (!s || !sub) return <div class="loading">Loading…</div>;
-  const set = (patch: Record<string, unknown>) => change(() => call("update_settings", patch), "Saved", reload);
+  const set = (patch: OperationInputs["update_settings"]) => change(() => call("update_settings", patch), "Saved", reload);
   const aiFeatures: [AiFeature, string][] = [["assistant", "Rule assistant and AI review"], ["classify", "Classify mail for rules"], ["summarize", "Summaries"], ["spam", "Spam scoring"], ["semantic_search", "Semantic search"]];
   return (
     <>

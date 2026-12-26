@@ -41,10 +41,11 @@ describe("createFrontClient", () => {
     const calls: unknown[][] = [];
     const mail = createFrontClient(fakeBinding(calls), reader, { precheck: true });
     await expect(mail.call("send_message", { to: ["a@example.com"] })).rejects.toMatchObject({ code: "forbidden", body: { reason: "missing_scope", scopes: ["mail:send"] } });
-    await expect(mail.call("no_such_operation")).rejects.toMatchObject({ code: "not_found" });
+    const unknown: string = "no_such_operation";
+    await expect(mail.call(unknown)).rejects.toMatchObject({ code: "not_found" });
     expect(calls).toEqual([]);
     // admin:rates implies admin:rates:tighten
     const admin = mail.as({ ...reader, scopes: ["cloudmail:admin:rates"] });
-    await expect(admin.call("set_limit", { action: "mail.send", window: "minute", limit: 1 })).resolves.toEqual({ operation: "set_limit" });
+    await expect(admin.call("set_limit", { level: "global", direction: "outbound", per_minute: 1, per_day: 1 })).resolves.toEqual({ operation: "set_limit" });
   });
 });

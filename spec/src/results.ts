@@ -3,7 +3,7 @@
 // missing here answers `any`; add it when something reads its result.
 import type { Role } from "./actions.ts";
 import type { FunctionManifest } from "./functions.ts";
-import type { AutomationState, ApprovalStatus, FilterAction, FilterMatch, LimitDirection, LimitLevel, MirrorSource, OutboxStatus, RateDimension, Route, RuleKind, RuleScope } from "./operations.ts";
+import type { AutomationState, ApprovalStatus, FilterAction, FilterMatch, LimitDirection, LimitLevel, MirrorSource, OperationInputs, OperationName, OutboxStatus, RateDimension, Route, RuleKind, RuleScope } from "./operations.ts";
 import type { Action, Rule } from "./rules.ts";
 
 type Page<K extends string, T> = Record<K, T[]> & { next_cursor: string | null };
@@ -36,7 +36,8 @@ export interface Thread { id: string; mailbox_id: string; subject: string; last_
 
 // ---- sending
 
-export interface DraftFields { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; html?: string; in_reply_to?: string; forward_of?: string; mailbox?: string }
+/** What a draft says, as save_draft and send_message take it. */
+export type DraftFields = Omit<OperationInputs["save_draft"], "id">;
 export interface Draft extends DraftFields { id: string; mailbox_id: string; thread_id: string | null; created_at: number; updated_at: number }
 export interface OutboxEntry {
   id: string; message_id: string; mailbox_id: string; from: string; to: string[]; subject: string; status: OutboxStatus; origin: string;
@@ -213,9 +214,19 @@ export interface OperationResults {
 /** What a dry run answers: marked as one, with whichever of the operation's fields it can know. */
 export type DryRunResult<T> = Partial<T> & { dry_run?: boolean };
 
-/** Calls an operation by name; a listed operation's result is typed, and any other's is yours to name. */
+/** What an operation answers; `any` until OperationResults lists it. */
+export type ResultOf<N extends OperationName> = N extends keyof OperationResults ? OperationResults[N] : any;
+/** Operations that can be called with no input: nothing in it is required. */
+type InputFree = { [N in OperationName]: Record<string, never> extends OperationInputs[N] ? N : never }[OperationName];
+
+/**
+ * Calls an operation by name, with its input and result typed from the operation list. A name known
+ * only at run time (a generated tool, the CLI) takes any input and answers `any`; a literal name
+ * must be an operation's.
+ */
 export interface CallOperation<Extra extends object> {
-  <N extends keyof OperationResults>(name: N, input: Record<string, unknown> | undefined, extra: Extra & { dryRun: true }): Promise<DryRunResult<OperationResults[N]>>;
-  <N extends keyof OperationResults>(name: N, input?: Record<string, unknown>, extra?: Extra): Promise<OperationResults[N]>;
-  <T = any>(name: string, input?: Record<string, unknown>, extra?: Extra): Promise<T>;
+  <N extends OperationName>(name: N, input: OperationInputs[N], extra: Extra & { dryRun: true }): Promise<DryRunResult<ResultOf<N>>>;
+  <N extends OperationName>(name: N, input: OperationInputs[N], extra?: Extra): Promise<ResultOf<N>>;
+  <N extends InputFree>(name: N): Promise<ResultOf<N>>;
+  <N extends string>(name: string extends N ? N : never, input?: Record<string, unknown>, extra?: Extra): Promise<any>;
 }

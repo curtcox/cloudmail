@@ -26,15 +26,29 @@ export type JsonSchema = {
 
 type Opts = Omit<JsonSchema, "type">;
 
+/** A schema that also carries, in the type system only, the type of the values it accepts. */
+export type Schema<T> = JsonSchema & { readonly [ACCEPTS]?: T };
+declare const ACCEPTS: unique symbol;
+
+/** The type of the values a schema accepts. */
+export type Infer<S> = S extends { readonly [ACCEPTS]?: infer T } ? T : unknown;
+
+type Flat<T> = { [K in keyof T]: T[K] };
+/** Properties as `s.obj` takes them: a key ending in "?" is optional. */
+type InferProps<P> = Flat<
+  { -readonly [K in keyof P as K extends `${string}?` ? never : K]: Infer<P[K]> } &
+  { -readonly [K in keyof P as K extends `${infer Name}?` ? Name : never]?: Infer<P[K]> }
+>;
+
 export const s = {
-  str: (o: Opts = {}): JsonSchema => ({ type: "string", ...o }),
-  int: (o: Opts = {}): JsonSchema => ({ type: "integer", ...o }),
-  num: (o: Opts = {}): JsonSchema => ({ type: "number", ...o }),
-  bool: (o: Opts = {}): JsonSchema => ({ type: "boolean", ...o }),
-  arr: (items: JsonSchema, o: Opts = {}): JsonSchema => ({ type: "array", items, ...o }),
-  enum: (values: readonly string[], o: Opts = {}): JsonSchema => ({ type: "string", enum: values, ...o }),
+  str: (o: Opts = {}): Schema<string> => ({ type: "string", ...o }),
+  int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
+  num: (o: Opts = {}): Schema<number> => ({ type: "number", ...o }),
+  bool: (o: Opts = {}): Schema<boolean> => ({ type: "boolean", ...o }),
+  arr: <T>(items: Schema<T>, o: Opts = {}): Schema<T[]> => ({ type: "array", items, ...o }),
+  enum: <const V extends string>(values: readonly V[], o: Opts = {}): Schema<V> => ({ type: "string", enum: values, ...o }),
   /** An object; keys ending in "?" are optional. */
-  obj: (props: Record<string, JsonSchema>, o: Opts = {}): JsonSchema => {
+  obj: <const P extends Record<string, JsonSchema>>(props: P, o: Opts = {}): Schema<InferProps<P>> => {
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
     for (const [k, v] of Object.entries(props)) {
@@ -45,7 +59,8 @@ export const s = {
     }
     return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false, ...o };
   },
-  any: (o: Opts = {}): JsonSchema => ({ ...o }),
+  /** An object whose fields are not described here; the handler checks them. */
+  open: (o: Opts = {}): Schema<Record<string, unknown>> => ({ type: "object", properties: {}, additionalProperties: true, ...o }),
 };
 
 export interface SchemaProblem { path: string; message: string }

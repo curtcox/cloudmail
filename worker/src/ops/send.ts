@@ -67,8 +67,8 @@ async function shouldHold(ctx: OpCtx, recipients: string[]): Promise<{ hold: boo
   return fresh.length ? { hold: true, reason: `first message to ${fresh.join(", ")}` } : { hold: false };
 }
 
-export const sendHandlers: Handlers = {
-  async list_drafts(ctx, input: { mailbox?: string; cursor?: string; limit?: number }) {
+export const sendHandlers = {
+  async list_drafts(ctx, input) {
     const limit = input.limit ?? 50;
     const cw = cursorWhere("updated_at", "id", input.cursor);
     const mb = input.mailbox ? await requireMailbox(ctx, input.mailbox, "mail:draft") : null;
@@ -78,11 +78,11 @@ export const sendHandlers: Handlers = {
     return { drafts: page.map(draftOut), next_cursor };
   },
 
-  async get_draft(ctx, input: { id: string }) {
+  async get_draft(ctx, input) {
     return draftOut(await requireDraft(ctx, input.id));
   },
 
-  async save_draft(ctx, input: { id?: string } & DraftFields) {
+  async save_draft(ctx, input) {
     const { id: existingId, ...fields } = input;
     if (existingId) {
       const d = await requireDraft(ctx, existingId);
@@ -99,13 +99,13 @@ export const sendHandlers: Handlers = {
     return draftOut({ id, mailbox_id: mb.id, user_id: ctx.principal.userId, thread_id: threadId, json: JSON.stringify({ ...fields, mailbox: mb.id }), created_at: ctx.now, updated_at: ctx.now });
   },
 
-  async delete_draft(ctx, input: { id: string }) {
+  async delete_draft(ctx, input) {
     const d = await requireDraft(ctx, input.id);
     await ctx.db.run("DELETE FROM drafts WHERE id = ?", d.id);
     return { ok: true };
   },
 
-  async send_message(ctx, input: { draft_id?: string; undo_seconds?: number } & DraftFields) {
+  async send_message(ctx, input) {
     const { draft_id, undo_seconds, ...explicit } = input;
     let fields: DraftFields = explicit;
     let draft: DraftRow | null = null;
@@ -125,7 +125,7 @@ export const sendHandlers: Handlers = {
     return { id: r.outboxId, message_id: r.messageId, thread_id: r.threadId, status: r.status, send_after: r.sendAfter, approval_id: r.approvalId, ...(hold.reason ? { hold_reason: hold.reason } : {}) };
   },
 
-  async list_outbox(ctx, input: { status?: OutboxStatus; cursor?: string; limit?: number }) {
+  async list_outbox(ctx, input) {
     const limit = input.limit ?? 50;
     const cw = cursorWhere("o.created_at", "o.id", input.cursor);
     const rows = await ctx.db.all<{ id: string; message_id: string; mailbox_id: string; from_addr: string; recipients_json: string; status: OutboxStatus; origin: string; send_after: number; attempts: number; last_error: string | null; created_at: number; updated_at: number; subject: string }>(
@@ -135,7 +135,7 @@ export const sendHandlers: Handlers = {
     return { outbox: page.map((o) => ({ id: o.id, message_id: o.message_id, mailbox_id: o.mailbox_id, from: o.from_addr, to: parseJson<string[]>(o.recipients_json, []), subject: o.subject, status: o.status, origin: o.origin, send_after: o.send_after, attempts: o.attempts, last_error: o.last_error, created_at: o.created_at })), next_cursor };
   },
 
-  async cancel_send(ctx, input: { id: string }) {
+  async cancel_send(ctx, input) {
     const ob = await ctx.db.first<{ id: string; user_id: string; status: OutboxStatus; send_after: number; message_id: string; mailbox_id: string }>("SELECT id, user_id, status, send_after, message_id, mailbox_id FROM outbox WHERE id = ?", input.id);
     if (!ob || ob.user_id !== ctx.principal.userId) throw new ApiError("not_found", "no such outbox entry");
     if (!isCancellable(ob, ctx.now)) throw new ApiError("conflict", ob.status === "sent" || ob.status === "sending" ? "too late: it has already left" : `it is ${ob.status}`);
@@ -156,14 +156,14 @@ export const sendHandlers: Handlers = {
     return { ok: true, draft_id: draftId };
   },
 
-  async list_approvals(ctx, input: { status?: string }) {
+  async list_approvals(ctx, input) {
     await ctx.db.run("UPDATE approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", ctx.now);
     const rows = await ctx.db.all<{ id: string; kind: Approval["kind"]; target_id: string; summary_json: string | undefined; requested_by: string; credential_name: string | null; status: Approval["status"]; note: string; created_at: number; expires_at: number; decided_at: number | null }>(
       "SELECT a.*, c.name AS credential_name FROM approvals a LEFT JOIN credentials c ON c.id = a.requested_by WHERE a.user_id = ? AND a.status = ? ORDER BY a.created_at DESC LIMIT 200", ctx.principal.userId, input.status ?? "pending");
     return { approvals: rows.map((a) => ({ ...a, summary: parseJson<unknown>(a.summary_json, {}), summary_json: undefined }) as Approval) };
   },
 
-  async decide_approval(ctx, input: { id: string; approve: boolean; note?: string }) {
+  async decide_approval(ctx, input) {
     requireHuman(ctx, "Approving held actions");
     const a = await ctx.db.first<{ id: string; user_id: string; kind: string; target_id: string; status: string; expires_at: number; summary_json: string }>("SELECT id, user_id, kind, target_id, status, expires_at, summary_json FROM approvals WHERE id = ?", input.id);
     if (!a || a.user_id !== ctx.principal.userId) throw new ApiError("not_found", "no such approval");
@@ -192,11 +192,11 @@ export const sendHandlers: Handlers = {
     return { suppressions: await ctx.db.all("SELECT id, address, reason, source, created_at, expires_at FROM suppressions WHERE expires_at IS NULL OR expires_at > ? ORDER BY created_at DESC LIMIT 1000", ctx.now) };
   },
 
-  async delete_suppression(ctx, input: { id: string }) {
+  async delete_suppression(ctx, input) {
     const s = await ctx.db.first<{ address: string }>("SELECT address FROM suppressions WHERE id = ?", input.id);
     if (!s) throw new ApiError("not_found", "no such suppression");
     await ctx.db.run("DELETE FROM suppressions WHERE id = ?", input.id);
     await audit(ctx, ctx.principal, "suppression.delete", s.address);
     return { ok: true, note: "Cloudflare keeps its own suppression list too; remove the address there if sends still fail." };
   },
-};
+} satisfies Handlers;

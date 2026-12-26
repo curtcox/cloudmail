@@ -1,9 +1,9 @@
 // Every operation cloudmail offers, defined once (PLAN §10). The Worker serves each as a REST
 // route and (unless rest-only) as an MCP tool; the UI registers the WebMCP-marked ones; the CLI and
-// OpenAPI document are generated from this list. A test fails if an operation has no handler.
+// OpenAPI document are generated from this list. One without a handler fails to typecheck.
 import { ROLES, type Scope } from "./actions.ts";
 import { RULE_SCHEMA } from "./rules.ts";
-import { s, type JsonSchema } from "./schema.ts";
+import { s, type Infer, type JsonSchema, type Schema } from "./schema.ts";
 
 export interface Operation {
   name: string;
@@ -47,7 +47,7 @@ const limit = s.int({ minimum: 1, maximum: 200, description: "Page size (default
 const email = s.str({ maxLength: 320, pattern: "^[^\\s@<>]+@[^\\s@<>]+$" });
 const emails = s.arr(s.str({ maxLength: 400 }), { maxItems: 50, description: "Addresses, optionally with display names" });
 const labelNames = s.arr(s.str({ minLength: 1, maxLength: 100 }), { maxItems: 20 });
-const rule = { ...RULE_SCHEMA, $schema: undefined, $id: undefined, $defs: undefined, title: undefined, properties: { ...RULE_SCHEMA.properties, match: s.obj({}, { additionalProperties: true, description: "Matcher (see /v1/schemas/rule.json)" }), actions: s.arr(s.obj({}, { additionalProperties: true }), { minItems: 1, maxItems: 20, description: "Actions (see /v1/schemas/rule.json)" }) } } as unknown as JsonSchema;
+const rule = { ...RULE_SCHEMA, $schema: undefined, $id: undefined, $defs: undefined, title: undefined, properties: { ...RULE_SCHEMA.properties, match: s.open({ description: "Matcher (see /v1/schemas/rule.json)" }), actions: s.arr(s.open(), { minItems: 1, maxItems: 20, description: "Actions (see /v1/schemas/rule.json)" }) } } as unknown as Schema<Record<string, unknown>>;
 export const ROUTE_TYPES = ["mailbox", "forward", "subetha", "webhook", "function"] as const;
 export type RouteType = (typeof ROUTE_TYPES)[number];
 export interface Route { type: RouteType; target: string }
@@ -97,9 +97,10 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 const automationState = s.enum([...AUTOMATION_STATES]);
 const ruleScope = s.enum([...RULE_SCOPES]);
-const memberRole = s.enum(ROLES.filter((r) => r !== "owner"));
+/** The roles a person can be added with; ownership is only ever passed on. */
+export const INVITE_ROLES = ROLES.filter((r) => r !== "owner");
 const searchFields = { "q?": s.str({ maxLength: 2000 }), "mailbox?": id, "cursor?": cursor, "limit?": limit };
-const inviteFields = { role: memberRole, "name?": s.str({ maxLength: 100 }), "mailboxes?": s.arr(id, { maxItems: 50 }) };
+const inviteFields = { role: s.enum(INVITE_ROLES), "name?": s.str({ maxLength: 100 }), "mailboxes?": s.arr(id, { maxItems: 50 }) };
 const mailboxFields = { "members?": s.arr(id, { maxItems: 100 }), "retention_days?": s.int({ minimum: 0, maximum: 36500 }) };
 const modify = {
   "add_labels?": labelNames,
@@ -122,9 +123,10 @@ const draftFields = {
   "mailbox?": id,
 };
 
-const op = (o: Operation): Operation => o;
+interface TypedOperation<N extends string, I> extends Operation { name: N; input: Schema<I> }
+const op = <const N extends string, I>(o: TypedOperation<N, I>): TypedOperation<N, I> => o;
 
-export const OPERATIONS: Operation[] = [
+const LIST = [
   // ---- Session and identity
   op({ name: "whoami", method: "GET", path: "/v1/me", summary: "Who the caller is, their role, scopes and mailboxes", scope: null, also: [{ scope: "mail:read", optional: true, why: "lists the mailboxes the caller can read" }], input: s.obj({}), tags: ["account"], readOnly: true, webmcp: true }),
 
@@ -161,7 +163,7 @@ export const OPERATIONS: Operation[] = [
   op({ name: "get_rule", method: "GET", path: "/v1/rules/{id}", summary: "One rule or function with its versions and review", scope: "mail:read", input: s.obj({ id }), tags: ["rules"], readOnly: true }),
   op({ name: "create_rule", method: "POST", path: "/v1/rules", summary: "Create a declarative rule as a draft", scope: "rules:write", input: s.obj({ rule, "mailbox?": id, "scope?": ruleScope, "position?": s.int({ minimum: 0 }) }), tags: ["rules"], webmcp: true }),
   op({ name: "create_function", method: "POST", path: "/v1/functions", summary: "Create a sandboxed JavaScript function as a draft", scope: "rules:write", input: s.obj({ name: s.str({ minLength: 1, maxLength: 100 }), code: s.str({ minLength: 1, maxLength: 100_000 }), "description?": s.str({ maxLength: 1000 }), "manifest?": s.obj({ "forward_to?": s.arr(email, { maxItems: 20 }), "webhooks?": s.arr(s.str({ maxLength: 500 }), { maxItems: 10 }), "subetha_topics?": s.arr(s.str({ maxLength: 200 }), { maxItems: 10 }), "ai?": s.bool() }), "mailbox?": id, "scope?": ruleScope }), tags: ["rules"] }),
-  op({ name: "update_rule", method: "PATCH", path: "/v1/rules/{id}", summary: "Change a rule or function; a live one returns to shadow until enabled again", scope: "rules:write", input: s.obj({ id, "rule?": rule, "code?": s.str({ minLength: 1, maxLength: 100_000 }), "manifest?": s.obj({}, { additionalProperties: true }), "position?": s.int({ minimum: 0 }) }), tags: ["rules"] }),
+  op({ name: "update_rule", method: "PATCH", path: "/v1/rules/{id}", summary: "Change a rule or function; a live one returns to shadow until enabled again", scope: "rules:write", input: s.obj({ id, "rule?": rule, "code?": s.str({ minLength: 1, maxLength: 100_000 }), "manifest?": s.open(), "position?": s.int({ minimum: 0 }) }), tags: ["rules"] }),
   op({ name: "delete_rule", method: "DELETE", path: "/v1/rules/{id}", summary: "Delete a rule or function (its traces are kept)", scope: "rules:write", input: s.obj({ id }), tags: ["rules"] }),
   op({ name: "review_rule", method: "POST", path: "/v1/rules/{id}/review", summary: "Plain-language explanation, static checks and risk list for a rule or function", scope: "rules:write", input: s.obj({ id, "ai?": s.bool({ description: "Include the AI review (default true when AI is on)" }) }), tags: ["rules"], webmcp: true }),
   op({ name: "dry_run_rule", method: "POST", path: "/v1/rules/{id}/dry-run", summary: "Replay recent mail through the pipeline with this rule and report what would change", scope: "rules:write", input: s.obj({ id, "days?": s.int({ minimum: 1, maximum: 365 }), "limit?": s.int({ minimum: 1, maximum: 5000 }) }), tags: ["rules"], readOnly: true, webmcp: true }),
@@ -229,7 +231,13 @@ export const OPERATIONS: Operation[] = [
   // ---- Export
   op({ name: "export_account", method: "GET", path: "/v1/export", summary: "Everything except message bodies as JSON, with links to each mailbox's mbox", scope: "mail:read", input: s.obj({}), tags: ["export"], readOnly: true }),
   op({ name: "export_mbox", method: "GET", path: "/v1/export/mailboxes/{id}", summary: "A mailbox as an mbox file", scope: "mail:read", input: s.obj({ id }), tags: ["export"], readOnly: true, restOnly: true }),
-];
+] as const;
+
+export const OPERATIONS: Operation[] = [...LIST];
+
+export type OperationName = (typeof LIST)[number]["name"];
+/** What each operation takes, derived from its input schema. */
+export type OperationInputs = { [O in (typeof LIST)[number] as O["name"]]: Infer<O["input"]> };
 
 /**
  * Every scope an operation can need for this input (PLAN §5.1): its own scope and each `also` whose

@@ -109,8 +109,9 @@ From an audit on 2026-12-24.
 
 From an audit on 2026-12-26.
 
-- [ ] Derive each operation's input type from its schema, for the handlers and the clients ^op-input-types who:claude needs:ts
-  Every handler repeats its input by hand (`input: { id: string; ... }`) against `input: any`, and callers pass `Record<string, unknown>`, so neither is checked against spec/src/operations.ts. Make the `s.*` helpers carry the type they describe, derive OperationInputs from the operation list, and use it in Handlers and CallOperation.
+- [x] Derive each operation's input type from its schema, for the handlers and the clients ^op-input-types who:claude needs:ts done:2026-12-26
+  The `s.*` helpers in spec/src/schema.ts carry the type they describe, and OperationInputs is derived from the operation list. Handlers, createClient, createFrontClient and the UI's call() are checked against it; the 60 hand-written input annotations are gone. A missing handler, an unknown operation or a misspelled field fails to typecheck (spec/test/types.test.ts). tsc also refuses unused locals now.
+  It found a spec test calling set_limit with fields it doesn't have, and the UI's Undo putting a null draft id in the compose window.
 - [ ] A function's manifest can't allow `reply` when it is created ^manifest-reply who:claude needs:ts,tests
   FunctionManifest and the engine have `reply`, and the UI's placeholder shows it, but create_function's schema refuses it; update_rule takes any manifest unchecked. One MANIFEST_SCHEMA for both, and FunctionManifest derived from it.
 - [ ] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types

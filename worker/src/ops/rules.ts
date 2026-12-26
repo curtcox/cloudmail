@@ -94,8 +94,8 @@ export async function applyRuleState(ctx: OpCtx, id: string, state: RuleRow["sta
   await audit(ctx, ctx.principal, `rule.${state}`, id, { version: r.version, destinations: destinationsOf(r) });
 }
 
-export const ruleHandlers: Handlers = {
-  async list_rules(ctx, input: { mailbox?: string; scope?: RuleScope }) {
+export const ruleHandlers = {
+  async list_rules(ctx, input) {
     const rows: RuleRow[] = [];
     if (input.scope !== "mailbox" && isAdmin(ctx)) rows.push(...await ctx.db.all<RuleRow>("SELECT * FROM rules WHERE scope = 'admin' ORDER BY position, created_at"));
     if (input.scope !== "admin") {
@@ -105,7 +105,7 @@ export const ruleHandlers: Handlers = {
     return { rules: rows.map(ruleOut) };
   },
 
-  async get_rule(ctx, input: { id: string }) {
+  async get_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "mail:read");
     const versions = await ctx.db.all<{ version: number; created_by: string; created_at: number; code_hash: string | null }>("SELECT version, created_by, created_at, code_hash FROM rule_versions WHERE rule_id = ? ORDER BY version DESC", r.id);
     const code = r.kind === "function" && r.code_hash ? await (await ctx.env.MAIL.get(`fn/${r.code_hash}.js`))?.text() : undefined;
@@ -113,7 +113,7 @@ export const ruleHandlers: Handlers = {
     return { ...ruleOut(r), versions, ...(code !== undefined ? { code, store } : {}) };
   },
 
-  async create_rule(ctx, input: { rule: unknown; mailbox?: string; scope?: RuleScope; position?: number }) {
+  async create_rule(ctx, input) {
     const { scope, mailboxId } = await resolveScope(ctx, input);
     const rule = checkRule(input.rule, scope === "admin");
     const id = newId("ru");
@@ -125,7 +125,7 @@ export const ruleHandlers: Handlers = {
     return { ...ruleOut(await getRow(ctx, id)), next: "Review it (review_rule), try it on recent mail (dry_run_rule), then move it to shadow or live (set_rule_state)." };
   },
 
-  async create_function(ctx, input: { name: string; code: string; description?: string; manifest?: FunctionManifest; mailbox?: string; scope?: RuleScope }) {
+  async create_function(ctx, input) {
     const { scope, mailboxId } = await resolveScope(ctx, input);
     const manifest = checkManifest(input.manifest);
     const hash = await storeCode(ctx, input.code);
@@ -137,7 +137,7 @@ export const ruleHandlers: Handlers = {
     return ruleOut(await getRow(ctx, id));
   },
 
-  async update_rule(ctx, input: { id: string; rule?: unknown; code?: string; manifest?: FunctionManifest; position?: number }) {
+  async update_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     if (r.scope === "admin" && !isAdmin(ctx)) throw new ApiError("forbidden", "only admins can change admin-scope rules");
     let ruleJson = r.rule_json, codeHash = r.code_hash, manifestJson = r.manifest_json, name = r.name, description = r.description;
@@ -158,7 +158,7 @@ export const ruleHandlers: Handlers = {
     return { ...ruleOut(await getRow(ctx, r.id)), ...(state !== r.state ? { note: "The rule changed while live, so it is back in shadow mode until you enable it again." } : {}) };
   },
 
-  async delete_rule(ctx, input: { id: string }) {
+  async delete_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     if (r.scope === "admin" && !isAdmin(ctx)) throw new ApiError("forbidden", "only admins can delete admin-scope rules");
     const routed = await ctx.db.first<{ address: string }>("SELECT address FROM addresses WHERE routes LIKE ?", `%"${r.id}"%`);
@@ -168,14 +168,14 @@ export const ruleHandlers: Handlers = {
     return { ok: true };
   },
 
-  async review_rule(ctx, input: { id: string; ai?: boolean }) {
+  async review_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     const review = await reviewRule(ctx, r, { ai: input.ai ?? true });
     await ctx.db.run("UPDATE rules SET review_json = ? WHERE id = ? AND version = ?", JSON.stringify(review), r.id, r.version);
     return review;
   },
 
-  async dry_run_rule(ctx, input: { id: string; days?: number; limit?: number }) {
+  async dry_run_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     const mailboxes = r.scope === "admin" ? (await ctx.db.all<{ id: string }>("SELECT id FROM mailboxes")).map((m) => m.id) : [r.mailbox_id!];
     const d = await dryRun(ctx, r, mailboxes, input.days ?? 30, input.limit ?? 1000);
@@ -183,7 +183,7 @@ export const ruleHandlers: Handlers = {
     return { ...d, risks: dryRunRisks(d) };
   },
 
-  async set_rule_state(ctx, input: { id: string; state: RuleRow["state"]; confirm_destinations?: string[] }) {
+  async set_rule_state(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     if (r.state === input.state) return ruleOut(r);
     if (r.scope === "admin" && !isAdmin(ctx)) throw new ApiError("forbidden", "only admins can change admin-scope rules");
@@ -214,7 +214,7 @@ export const ruleHandlers: Handlers = {
     return ruleOut(await getRow(ctx, r.id));
   },
 
-  async rule_trace(ctx, input: { id: string; cursor?: string; limit?: number }) {
+  async rule_trace(ctx, input) {
     const r = await requireRule(ctx, input.id, "mail:read");
     const limit = input.limit ?? 50;
     const cur = decodeCursor(input.cursor);
@@ -228,14 +228,14 @@ export const ruleHandlers: Handlers = {
     };
   },
 
-  async undo_rule(ctx, input: { id: string; since?: number }) {
+  async undo_rule(ctx, input) {
     const r = await requireRule(ctx, input.id, "rules:write");
     const result = await undoRule(ctx, r.id, input.since ?? ctx.now - 7 * DAY, ctx.dryRun);
     if (!ctx.dryRun) await audit(ctx, ctx.principal, "rule.undo", r.id, result);
     return { ...result, dry_run: ctx.dryRun, note: result.skipped ? `${result.skipped} outgoing action${result.skipped === 1 ? "" : "s"} (forwards, replies, webhooks, publishes) can't be undone.` : undefined };
   },
 
-  async assist_rule(ctx, input: { request: string; mailbox?: string }) {
+  async assist_rule(ctx, input) {
     const mb = await requireMailbox(ctx, input.mailbox, "rules:write");
     const labels = (await ctx.db.all<{ name: string }>("SELECT name FROM labels WHERE mailbox_id = ? ORDER BY name LIMIT 100", mb.id)).map((l) => l.name);
     const out = await aiJson<{ rule?: unknown; explanation?: unknown }>(ctx, {
@@ -257,7 +257,7 @@ export const ruleHandlers: Handlers = {
     };
   },
 
-  async test_function(ctx, input: { code: string; message_id: string }) {
+  async test_function(ctx, input) {
     const m = await requireMessage(ctx, input.message_id, "mail:read");
     const row = await ctx.db.first<Parameters<typeof factsFromRow>[1]>("SELECT id, mailbox_id, thread_id, from_addr, from_name, to_json, cc_json, recipient, subject, snippet, size, attachments_json, auth_json, received_at, raw_key, parsed_key, starred, unread, archived FROM messages WHERE id = ?", m.id);
     const labels = (await ctx.db.all<{ name: string }>("SELECT l.name FROM message_labels ml JOIN labels l ON l.id = ml.label_id WHERE ml.message_id = ?", m.id)).map((l) => l.name);
@@ -268,4 +268,4 @@ export const ruleHandlers: Handlers = {
     if (!r.ok) return { ok: false, error: r.error, logs: r.logs, ms: r.ms };
     return { ok: true, intents: r.intents, store: r.store ?? null, logs: r.logs, ms: r.ms, irreversible: r.intents.filter((a) => IRREVERSIBLE.has(actionKind(a))).map((a) => actionKind(a)), note: "Nothing was applied. Intents that send mail or data out need the destination in the function's manifest and confirmation when it goes live." };
   },
-};
+} satisfies Handlers;

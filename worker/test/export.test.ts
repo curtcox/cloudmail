@@ -1,12 +1,13 @@
 import { SELF } from "cloudflare:test";
+import { OPERATIONS } from "@cloudmail/spec";
 import { describe, expect, it } from "vitest";
-import { MISSING_HANDLERS } from "../src/ops/index.ts";
+import { HANDLERS } from "../src/ops/index.ts";
 import { mboxEntry } from "../src/ops/export.ts";
 import { api, BASE, deliver, eml, seed } from "./helpers.ts";
 
 describe("export", () => {
   it("every operation in the spec has a handler", () => {
-    expect(MISSING_HANDLERS).toEqual([]);
+    expect(Object.keys(HANDLERS).sort()).toEqual(OPERATIONS.map((o) => o.name).sort());
   });
 
   it("quotes From lines the mboxrd way", () => {

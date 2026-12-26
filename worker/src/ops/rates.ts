@@ -1,6 +1,6 @@
 // Rate monitoring and throttling (PLAN §8): rates by hour and dimension, limits in effect, paused
 // senders, the audit log.
-import { LIMIT_DIRECTIONS, OUTBOX_STATUSES, type LimitDirection, type Limits, type RateDimension, type Rates } from "@cloudmail/spec";
+import { LIMIT_DIRECTIONS, OUTBOX_STATUSES, type LimitDirection, type Limits, type Rates } from "@cloudmail/spec";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
 import { DEFAULT_LIMITS, bucketName, limitFor, peekBucket, type Direction, type Level } from "../limits.ts";
@@ -10,8 +10,8 @@ import { decodeCursor, encodeCursor } from "./mail.ts";
 import type { Handlers } from "./types.ts";
 
 
-export const rateHandlers: Handlers = {
-  async get_rates(ctx, input: { hours?: number; by?: RateDimension }) {
+export const rateHandlers = {
+  async get_rates(ctx, input) {
     const hours = input.hours ?? 24;
     const since = ctx.now - hours * HOUR;
     const bucket = (col: string) => `CAST(${col} / ${HOUR} AS INTEGER) * ${HOUR}`;
@@ -79,7 +79,7 @@ export const rateHandlers: Handlers = {
     return { defaults: effective, overrides: specific, global_outbound_usage: global, paused };
   },
 
-  async set_limit(ctx, input: { level: Level; key?: string; direction: Direction; per_minute: number; per_day: number }) {
+  async set_limit(ctx, input) {
     if (input.level !== "global" && !input.key) throw new ApiError("validation_failed", `a ${input.level} limit needs a key`);
     if (input.per_minute > input.per_day) throw new ApiError("validation_failed", "per_minute can't be more than per_day");
     if (input.direction === "inbound" && (input.level === "user" || input.level === "credential")) throw new ApiError("validation_failed", "inbound limits apply to global, domain, address and sender");
@@ -107,7 +107,7 @@ export const rateHandlers: Handlers = {
     return { id, bucket: bucketName(input.direction, input.level, key), before, after };
   },
 
-  async resume_sender(ctx, input: { key: string }) {
+  async resume_sender(ctx, input) {
     const key = input.key.includes(":") ? input.key : `address:${input.key.toLowerCase()}`;
     const p = await ctx.db.first<{ reason: string }>("SELECT reason FROM paused WHERE key = ?", key);
     if (!p) throw new ApiError("not_found", `${key} is not paused`);
@@ -116,7 +116,7 @@ export const rateHandlers: Handlers = {
     return { ok: true, key, was: p.reason };
   },
 
-  async list_audit(ctx, input: { actor?: string; action?: string; cursor?: string; limit?: number }) {
+  async list_audit(ctx, input) {
     const limit = input.limit ?? 100;
     const cur = decodeCursor(input.cursor);
     const where: string[] = [];
@@ -130,4 +130,4 @@ export const rateHandlers: Handlers = {
     const last = page[page.length - 1];
     return { entries: page.map((r) => ({ id: r.id, at: r.at, actor: r.actor, credential_id: r.credential_id, action: r.action, target: r.target, detail: parseJson(r.detail_json, {}) })), next_cursor: rows.length > limit && last ? encodeCursor(last.at, String(last.id)) : null };
   },
-};
+} satisfies Handlers;

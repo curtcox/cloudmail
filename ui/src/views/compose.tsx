@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call } from "../api.ts";
-import { composeState, listVersion, mailboxes, toast, ui } from "../state.ts";
-
-interface Fields { draft_id?: string; id?: string; mailbox?: string; from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string; in_reply_to?: string; forward_of?: string }
+import { composeState, listVersion, mailboxes, toast, ui, type ComposeInit } from "../state.ts";
 
 const list = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 
-export function Compose({ init }: { init: Fields }) {
+export function Compose({ init }: { init: ComposeInit }) {
   const boxes = mailboxes.value;
   const senders = boxes.flatMap((b) => b.addresses.filter((a) => a.send_allowed).map((a) => ({ mailbox: b.id, ...a })));
   const initialFrom = init.from ?? senders.find((s) => s.mailbox === init.mailbox)?.address ?? senders[0]?.address ?? "";
@@ -17,7 +15,7 @@ export function Compose({ init }: { init: Fields }) {
   const [showCc, setShowCc] = useState(!!(init.cc?.length || init.bcc?.length));
   const [subject, setSubject] = useState(init.subject ?? "");
   const [text, setText] = useState(init.text ?? "");
-  const [draftId, setDraftId] = useState<string | undefined>(init.draft_id ?? init.id);
+  const [draftId, setDraftId] = useState<string | undefined>(init.draft_id);
   const [saved, setSaved] = useState<"" | "saving" | "saved">("");
   const [busy, setBusy] = useState(false);
   const [min, setMin] = useState(false);
@@ -56,7 +54,7 @@ export function Compose({ init }: { init: Fields }) {
       if (r.status === "held") toast(`Held for approval: ${r.hold_reason ?? "agent send"}`, "info", undefined, 8000);
       else {
         const wait = Math.max(0, r.send_after - Date.now());
-        if (wait > 500) toast("Sending…", "info", { label: "Undo", run: async () => { const c = await call("cancel_send", { id: r.id }); toast("Not sent. It's back in your drafts."); composeState.value = { ...fields(), draft_id: c.draft_id }; } }, wait);
+        if (wait > 500) toast("Sending…", "info", { label: "Undo", run: async () => { const c = await call("cancel_send", { id: r.id }); toast("Not sent. It's back in your drafts."); composeState.value = { ...fields(), ...(c.draft_id ? { draft_id: c.draft_id } : {}) }; } }, wait);
         else toast("Sent");
       }
     } catch { setBusy(false); }

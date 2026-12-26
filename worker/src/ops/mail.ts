@@ -1,5 +1,5 @@
 // Reading and organizing mail (PLAN §6, §10).
-import { SCOPES, roleScopes, type Scope, type ThreadSummary } from "@cloudmail/spec";
+import { SCOPES, roleScopes, type OperationInputs, type Scope, type ThreadSummary } from "@cloudmail/spec";
 import { unguarded } from "../auth/principal.ts";
 import { mailboxesFor, requireHuman, requireMailbox, requireMessage, requireThread, type MessageRow } from "../access.ts";
 import { audit } from "../audit.ts";
@@ -61,7 +61,7 @@ async function fullMessage(ctx: OpCtx, m: MessageRow, labels: string[]) {
   };
 }
 
-export interface ModifyInput { add_labels?: string[]; remove_labels?: string[]; archive?: boolean; star?: boolean; read?: boolean; trash?: boolean }
+export type ModifyInput = Omit<OperationInputs["modify_thread"], "id">;
 
 function modifySql(input: ModifyInput) {
   const sets: string[] = [];
@@ -105,7 +105,7 @@ export function paginate<T>(rows: T[], limit: number, cursorOf: (last: T) => [nu
   return { page, next_cursor: rows.length > limit && last ? encodeCursor(...cursorOf(last)) : null };
 }
 
-type SearchInput = { q?: string; mailbox?: string; cursor?: string; limit?: number };
+type SearchInput = OperationInputs["search_messages"];
 
 async function prepareSearch(ctx: OpCtx, input: SearchInput) {
   const mbs = input.mailbox ? [await requireMailbox(ctx, input.mailbox, "mail:read")] : await mailboxesFor(ctx, "mail:read");
@@ -121,7 +121,7 @@ async function requireLabel(ctx: OpCtx, id: string) {
   return l;
 }
 
-export const mailHandlers: Handlers = {
+export const mailHandlers = {
   async whoami(ctx) {
     const p = ctx.principal;
     const user = await ctx.db.first<{ name: string; dba_account: string | null; agent_send_approval: string }>("SELECT name, dba_account, agent_send_approval FROM users WHERE id = ?", p.userId);
@@ -148,7 +148,7 @@ export const mailHandlers: Handlers = {
     };
   },
 
-  async list_threads(ctx, input: SearchInput) {
+  async list_threads(ctx, input) {
     const { c, limit } = await prepareSearch(ctx, input);
     const cw = cursorWhere("MAX(m.received_at)", "m.thread_id", input.cursor, "HAVING");
     const rows = await ctx.db.all<{ thread_id: string; last: number }>(
@@ -181,7 +181,7 @@ export const mailHandlers: Handlers = {
     return { threads, next_cursor, warnings: c.warnings };
   },
 
-  async search_messages(ctx, input: SearchInput) {
+  async search_messages(ctx, input) {
     const { c, limit } = await prepareSearch(ctx, input);
     const cw = cursorWhere("m.received_at", "m.id", input.cursor);
     const rows = await ctx.db.all<MessageRow>(`SELECT m.* FROM messages m WHERE ${c.where} ${cw.sql} ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, ...c.params, ...cw.params, limit + 1);
@@ -190,20 +190,20 @@ export const mailHandlers: Handlers = {
     return { messages: page.map((m) => messageSummary(m, labels.get(m.id) ?? [])), next_cursor, warnings: c.warnings };
   },
 
-  async get_thread(ctx, input: { id: string }) {
+  async get_thread(ctx, input) {
     const t = await requireThread(ctx, input.id, "mail:read");
     const rows = await ctx.db.all<MessageRow>("SELECT * FROM messages WHERE thread_id = ? ORDER BY received_at, seq", t.id);
     const labels = await labelsByMessage(ctx, rows.map((m) => m.id));
     return { id: t.id, mailbox_id: t.mailbox_id, subject: t.subject, last_at: t.last_at, messages: await Promise.all(rows.map((m) => fullMessage(ctx, m, labels.get(m.id) ?? []))), untrusted_content: true };
   },
 
-  async get_message(ctx, input: { id: string }) {
+  async get_message(ctx, input) {
     const m = await requireMessage(ctx, input.id, "mail:read");
     const labels = await labelsByMessage(ctx, [m.id]);
     return fullMessage(ctx, m, labels.get(m.id) ?? []);
   },
 
-  async get_message_raw(ctx, input: { id: string; original?: boolean }) {
+  async get_message_raw(ctx, input) {
     const m = await requireMessage(ctx, input.id, "mail:read");
     let key = m.raw_key;
     if (input.original) {
@@ -220,7 +220,7 @@ export const mailHandlers: Handlers = {
     return new Response(obj.body, { headers: { "content-type": "message/rfc822", "content-disposition": `attachment; filename="${m.id}.eml"`, "cache-control": "private, max-age=3600" } });
   },
 
-  async get_message_html(ctx, input: { id: string; images?: boolean }) {
+  async get_message_html(ctx, input) {
     const m = await requireMessage(ctx, input.id, "mail:read");
     const body = await loadBody(ctx, m.parsed_key);
     const cid: Record<string, string> = {};
@@ -236,7 +236,7 @@ export const mailHandlers: Handlers = {
     return new Response(doc, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": `${HTML_CSP}; sandbox allow-popups allow-popups-to-escape-sandbox`, "x-blocked-images": String(r.blockedImages), "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
   },
 
-  async get_attachment(ctx, input: { id: string; index: number }) {
+  async get_attachment(ctx, input) {
     const m = await requireMessage(ctx, input.id, "mail:read");
     const body = await loadBody(ctx, m.parsed_key);
     const a = body.attachments[input.index];
@@ -247,18 +247,18 @@ export const mailHandlers: Handlers = {
     return new Response(obj.body, { headers: { "content-type": a.contentType.startsWith("text/html") ? "text/plain; charset=utf-8" : a.contentType, "content-disposition": `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`, "x-content-type-options": "nosniff", "content-security-policy": "sandbox", "cache-control": "private, max-age=3600" } });
   },
 
-  async modify_messages(ctx, input: { ids: string[] } & ModifyInput) {
+  async modify_messages(ctx, input) {
     const rows = await Promise.all([...new Set(input.ids)].map((id) => requireMessage(ctx, id, "mail:organize")));
     return applyModify(ctx, rows, input);
   },
 
-  async modify_thread(ctx, input: { id: string } & ModifyInput) {
+  async modify_thread(ctx, input) {
     const t = await requireThread(ctx, input.id, "mail:organize");
     const rows = await ctx.db.all<{ id: string; mailbox_id: string }>("SELECT id, mailbox_id FROM messages WHERE thread_id = ?", t.id);
     return applyModify(ctx, rows, input);
   },
 
-  async list_labels(ctx, input: { mailbox?: string }) {
+  async list_labels(ctx, input) {
     const mbs = input.mailbox ? [await requireMailbox(ctx, input.mailbox, "mail:read")] : await mailboxesFor(ctx, "mail:read");
     if (!mbs.length) return { labels: [] };
     const ph = mbs.map(() => "?").join(",");
@@ -267,7 +267,7 @@ export const mailHandlers: Handlers = {
     return { labels: rows };
   },
 
-  async create_label(ctx, input: { name: string; color?: string; mailbox?: string }) {
+  async create_label(ctx, input) {
     const mb = await requireMailbox(ctx, input.mailbox, "mail:organize");
     const exists = await ctx.db.first("SELECT 1 FROM labels WHERE mailbox_id = ? AND name = ? COLLATE NOCASE", mb.id, input.name.trim());
     if (exists) throw new ApiError("conflict", `label ${input.name} already exists`);
@@ -276,23 +276,23 @@ export const mailHandlers: Handlers = {
     return { id, mailbox_id: mb.id, name: input.name.trim(), color: input.color ?? "#888888" };
   },
 
-  async update_label(ctx, input: { id: string; name?: string; color?: string }) {
+  async update_label(ctx, input) {
     await requireLabel(ctx, input.id);
     if (input.name !== undefined) await ctx.db.run("UPDATE labels SET name = ? WHERE id = ?", input.name.trim(), input.id);
     if (input.color !== undefined) await ctx.db.run("UPDATE labels SET color = ? WHERE id = ?", input.color, input.id);
     return { ok: true };
   },
 
-  async delete_label(ctx, input: { id: string }) {
+  async delete_label(ctx, input) {
     await requireLabel(ctx, input.id);
     await ctx.db.batch([["DELETE FROM message_labels WHERE label_id = ?", [input.id]], ["DELETE FROM labels WHERE id = ?", [input.id]]]);
     return { ok: true };
   },
 
-  async list_contacts(ctx, input: { q?: string; limit?: number }) {
+  async list_contacts(ctx, input) {
     const q = (input.q ?? "").toLowerCase();
     const rows = await ctx.db.all<{ address: string; name: string; sent_count: number; last_sent_at: number }>(
       `SELECT address, name, sent_count, last_sent_at FROM contacts ${q ? "WHERE address LIKE ? OR name LIKE ?" : ""} ORDER BY sent_count DESC, last_sent_at DESC LIMIT ?`, ...(q ? [`%${q}%`, `%${q}%`] : []), input.limit ?? 20);
     return { contacts: rows };
   },
-};
+} satisfies Handlers;

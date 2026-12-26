@@ -21,7 +21,7 @@ export function mboxEntry(sender: string, at: number, raw: string, extraHeaders:
   return `From ${sender || "MAILER-DAEMON"} ${asctime(at)}\n${extra}${body}${body.endsWith("\n") ? "" : "\n"}\n`;
 }
 
-export const exportHandlers: Handlers = {
+export const exportHandlers = {
   async export_account(ctx) {
     const boxes = await mailboxesFor(ctx, "mail:read");
     const ids = boxes.map((b) => b.id);
@@ -53,7 +53,7 @@ export const exportHandlers: Handlers = {
     };
   },
 
-  async export_mbox(ctx, input: { id: string }) {
+  async export_mbox(ctx, input) {
     const mb = await requireMailbox(ctx, input.id, "mail:read");
     await audit(ctx, ctx.principal, "mailbox.export", mb.id);
     const svc = ctx;
@@ -77,4 +77,4 @@ export const exportHandlers: Handlers = {
     const name = mb.name.replace(/[^\w.-]+/g, "_") || "mailbox";
     return new Response(stream, { headers: { "content-type": "application/mbox", "content-disposition": `attachment; filename="${name}.mbox"`, "cache-control": "no-store" } });
   },
-};
+} satisfies Handlers;

@@ -53,8 +53,8 @@ export async function snapshotCosts(svc: Svc): Promise<{ billable: number; analy
   return { billable: byProduct.size, analytics };
 }
 
-export const costHandlers: Handlers = {
-  async get_costs(ctx, input: { month?: string }) {
+export const costHandlers = {
+  async get_costs(ctx, input) {
     const month = input.month ?? monthOf(ctx.now);
     const m = await modelMonth(ctx, month);
     const billed = await ctx.db.all<{ product: string; cost_usd: number; qty: number; fetched_at: number }>("SELECT product, cost_usd, qty, fetched_at FROM cost_snapshots WHERE day = ? AND source = 'billable_usage'", month);
@@ -95,7 +95,7 @@ export const costHandlers: Handlers = {
     };
   },
 
-  async get_usage(ctx, input: { days?: number; by: string }) {
+  async get_usage(ctx, input) {
     const since = dayOf(ctx.now - (input.days ?? 30) * DAY);
     if (input.by === "product") {
       const rows = await ctx.db.all<{ product: string; qty: number }>("SELECT product, SUM(qty) AS qty FROM meters WHERE dim_kind = 'none' AND day >= ? GROUP BY product ORDER BY product", since);
@@ -107,7 +107,7 @@ export const costHandlers: Handlers = {
     return { by: input.by, since, rows: [...m.entries()].map(([key, qty]) => ({ key, qty, marginal_usd: marginalUsd(qty) })).sort((a, z) => z.marginal_usd - a.marginal_usd) };
   },
 
-  async set_budget(ctx, input: { monthly_usd: number; warn_at?: number; reserve_sends_per_day?: number }) {
+  async set_budget(ctx, input) {
     const s = await getSettings(ctx);
     const budget = { monthly_usd: input.monthly_usd, warn_at: input.warn_at ?? s.budget.warn_at, reserve_sends_per_day: input.reserve_sends_per_day ?? s.budget.reserve_sends_per_day };
     await putSettings(ctx, { budget, budget_notified: "" });
@@ -118,4 +118,4 @@ export const costHandlers: Handlers = {
   async refresh_costs(ctx) {
     return { ok: true, ...(await snapshotCosts(ctx)) };
   },
-};
+} satisfies Handlers;

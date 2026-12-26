@@ -1,5 +1,5 @@
 // SubEtha settings and mirrors (PLAN §11).
-import type { Mirror, MirrorSource, Settings } from "@cloudmail/spec";
+import type { Mirror, Settings } from "@cloudmail/spec";
 import { requireMailbox, requireThread } from "../access.ts";
 import { audit } from "../audit.ts";
 import { ApiError } from "../errors.ts";
@@ -12,7 +12,7 @@ import type { Handlers } from "./types.ts";
 const withTopic = (m: Omit<Mirror, "topic">): Mirror => ({ ...m, topic: chatTopic(m.workspace, m.channel) });
 const isAdmin = (role: string) => role === "owner" || role === "admin";
 
-export const subethaHandlers: Handlers = {
+export const subethaHandlers = {
   async get_subetha(ctx) {
     const s = await getSettings(ctx);
     const mirrors = (await ctx.db.all<Omit<Mirror, "topic">>("SELECT * FROM mirrors ORDER BY created_at DESC")).map(withTopic);
@@ -25,7 +25,7 @@ export const subethaHandlers: Handlers = {
     };
   },
 
-  async set_subetha(ctx, input: Partial<Settings["subetha"]>) {
+  async set_subetha(ctx, input) {
     const s = await getSettings(ctx);
     if (input.base_url !== undefined && input.base_url !== "") { const u = new URL(input.base_url); if (u.protocol !== "https:") throw new ApiError("validation_failed", "base_url must be https"); }
     for (const r of input.inbound ?? []) {
@@ -45,7 +45,7 @@ export const subethaHandlers: Handlers = {
     return { mirrors: rows.map(withTopic) };
   },
 
-  async create_mirror(ctx, input: { source: MirrorSource; source_id: string; workspace: string; channel: string; reply_from?: string }) {
+  async create_mirror(ctx, input) {
     if (!WORKSPACE_RE.test(input.workspace)) throw new ApiError("validation_failed", "workspace is a SubEtha workspace handle like @acme");
     if (!CHANNEL_RE.test(input.channel)) throw new ApiError("validation_failed", "channel is a SubEtha channel name: lower case letters, digits, - and _");
     let mailboxId: string;
@@ -64,7 +64,7 @@ export const subethaHandlers: Handlers = {
     return { id, source: input.source, source_id: input.source_id, mailbox_id: mailboxId, topic: chatTopic(workspace, input.channel), reply_from: input.reply_from ?? null, note: "New mail posts into the room as it arrives (message text leaves the account for SubEtha). Replies in the room's threads go out as email, so subscribe this instance's inbound webhook to the room's topic." };
   },
 
-  async delete_mirror(ctx, input: { id: string }) {
+  async delete_mirror(ctx, input) {
     const m = await ctx.db.first<{ mailbox_id: string; created_by: string }>("SELECT mailbox_id, created_by FROM mirrors WHERE id = ?", input.id);
     if (!m) throw new ApiError("not_found", "no such mirror");
     if (m.created_by !== ctx.principal.userId && !isAdmin(ctx.principal.role)) await requireMailbox(ctx, m.mailbox_id, "rules:enable");
@@ -72,4 +72,4 @@ export const subethaHandlers: Handlers = {
     await audit(ctx, ctx.principal, "mirror.delete", input.id);
     return { ok: true };
   },
-};
+} satisfies Handlers;

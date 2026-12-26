@@ -1,4 +1,3 @@
-import { OPERATIONS } from "@cloudmail/spec";
 import { ApiError } from "../errors.ts";
 import { adminHandlers } from "./admin.ts";
 import { captureHandlers } from "./capture.ts";
@@ -10,9 +9,10 @@ import { subethaHandlers } from "./subetha.ts";
 import { ruleHandlers } from "./rules.ts";
 import { rateHandlers } from "./rates.ts";
 import { sendHandlers } from "./send.ts";
-import type { Handlers } from "./types.ts";
+import type { AllHandlers, OpCtx } from "./types.ts";
 
-export const HANDLERS: Handlers = {
+/** One handler per operation: a missing or extra one fails to typecheck. */
+export const HANDLERS: AllHandlers = {
   ...mailHandlers,
   ...adminHandlers,
   ...sendHandlers,
@@ -25,9 +25,12 @@ export const HANDLERS: Handlers = {
   ...captureHandlers,
 };
 
-/** Operations without a handler yet answer 503 not_configured (a test lists them). */
-export function handlerFor(name: string) {
-  return HANDLERS[name] ?? (async () => { throw new ApiError("not_configured", `${name} is not implemented on this instance yet`); });
+/**
+ * The handler for an operation from the list. runOperation() validates the input against the
+ * operation's schema first, which is what each handler's input type is derived from.
+ */
+export function handlerFor(name: string): (ctx: OpCtx, input: unknown) => Promise<unknown> {
+  const handler = (HANDLERS as Record<string, unknown>)[name];
+  if (!handler) throw new ApiError("internal", `no handler for ${name}`);
+  return handler as (ctx: OpCtx, input: unknown) => Promise<unknown>;
 }
-
-export const MISSING_HANDLERS = OPERATIONS.map((o) => o.name).filter((n) => !HANDLERS[n]);

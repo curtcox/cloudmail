@@ -15,6 +15,9 @@ the event sink, card-number redaction, fronted mode (a `Front` entrypoint for ga
 (`mount(element, { transport, basePath })`). "Report a problem" is off until the instance file has
 `problem_reports`, or a gateway's page passes `problemReports` to `mount`.
 
+`@cloudmail/spec`'s clients check each operation's input against its schema when they compile;
+pass a `string` variable, not a literal, to call an operation whose name is only known at run time.
+
 Gateway contract: 1.0. `/health` and `Front.health()` report it as `contract`.
 
 Migrations:

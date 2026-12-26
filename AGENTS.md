@@ -66,8 +66,11 @@ and read what would have been sent at `/dev/outbox`.
   (`@typescript-eslint/switch-exhaustiveness-check`), and `worker/test/schema-enums.test.ts`
   (compares migrated SQL `CHECK (... IN (...))` constraints against `spec`).
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
-  in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
+  in `worker/src/ops/`; an operation without a handler fails to typecheck. Never add a REST-only route
   for something an agent could use.
+- **Inputs are typed once**, by the operation's schema: the `s.*` helpers carry the type they describe, and
+  `OperationInputs["name"]` is what handlers and clients are both checked against. Don't annotate a
+  handler's `input`. In the UI, a menu over a closed set is a `Choice` (`ui/src/choice.tsx`).
 - **Results are typed once**, in `OperationResults` (`spec/src/results.ts`). Handlers and the UI's
   `call()` are both checked against it. Add an operation there when something reads its result;
   don't annotate the result where it is read.
