@@ -112,8 +112,8 @@ From an audit on 2026-12-26.
 - [x] Derive each operation's input type from its schema, for the handlers and the clients ^op-input-types who:claude needs:ts done:2026-12-26
   The `s.*` helpers in spec/src/schema.ts carry the type they describe, and OperationInputs is derived from the operation list. Handlers, createClient, createFrontClient and the UI's call() are checked against it; the 60 hand-written input annotations are gone. A missing handler, an unknown operation or a misspelled field fails to typecheck (spec/test/types.test.ts). tsc also refuses unused locals now.
   It found a spec test calling set_limit with fields it doesn't have, and the UI's Undo putting a null draft id in the compose window.
-- [ ] A function's manifest can't allow `reply` when it is created ^manifest-reply who:claude needs:ts,tests
-  FunctionManifest and the engine have `reply`, and the UI's placeholder shows it, but create_function's schema refuses it; update_rule takes any manifest unchecked. One MANIFEST_SCHEMA for both, and FunctionManifest derived from it.
+- [x] A function's manifest can't allow `reply` when it is created ^manifest-reply who:claude needs:ts,tests done:2026-12-26
+  The engine and the UI's placeholder had `reply`, but create_function refused it, and update_rule took any manifest and dropped what it didn't know. MANIFEST_SCHEMA in spec/src/functions.ts now checks both, and FunctionManifest is derived from it.
 - [ ] Declare the closed sets that are still repeated ^closed-sets-rest who:claude needs:ts after:op-input-types
   AI features (a union in results.ts, an array in operations.ts), usage dimensions, and suppression reasons. check-closed-sets.ts doesn't look at JSX, so the filter and invite forms in ui/src/views/admin.tsx write their options out by hand.
 - [ ] Remove code nothing uses, and exports nothing imports ^dead-code who:claude needs:ts

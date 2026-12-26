@@ -167,6 +167,30 @@ describe("functions", () => {
     expect(ok.json).toMatchObject({ ok: true, intents: [] });
   });
 
+  it("replies only when its manifest says so and the person confirmed it", async () => {
+    await seed();
+    const mb = (await api("alice", "GET", "/v1/me")).json.mailboxes[0].id;
+    const reply = `export async function process(msg) { return [{ reply: { text: "Got it" } }]; }`;
+    const fn = await api("alice", "POST", "/v1/functions", { name: "Ack", code: reply, manifest: { reply: true }, mailbox: mb });
+    expect(fn.json).toMatchObject({ manifest: { reply: true }, destinations: ["reply"] });
+    await api("alice", "POST", `/v1/rules/${fn.json.id}/review`, {});
+    expect((await api("alice", "POST", `/v1/rules/${fn.json.id}/state`, { state: "live" })).status).toBe(422);
+    expect((await api("alice", "POST", `/v1/rules/${fn.json.id}/state`, { state: "live", confirm_destinations: ["reply"] })).json.state).toBe("live");
+    await deliver(eml({ subject: "Order" }).raw);
+    expect((await api("alice", "GET", "/v1/outbox")).json.outbox).toMatchObject([{ subject: "Re: Order", to: ["bob@sender.test"], origin: "rule" }]);
+  });
+
+  it("checks a manifest the same way when it is created and changed", async () => {
+    await seed();
+    const mb = (await api("alice", "GET", "/v1/me")).json.mailboxes[0].id;
+    const fn = await api("alice", "POST", "/v1/functions", { name: "Ship", code, mailbox: mb });
+    for (const manifest of [{ forwards: ["ops@other.test"] }, { forward_to: "ops@other.test" }, { reply: "yes" }]) {
+      expect((await api("alice", "POST", "/v1/functions", { name: "Bad", code, manifest, mailbox: mb })).json.error.code).toBe("validation_failed");
+      expect((await api("alice", "PATCH", `/v1/rules/${fn.json.id}`, { manifest })).json.error.code).toBe("validation_failed");
+    }
+    expect((await api("alice", "PATCH", `/v1/rules/${fn.json.id}`, { manifest: { forward_to: ["Ops@Other.test"] } })).json.destinations).toEqual(["ops@other.test"]);
+  });
+
   it("pauses a function that keeps failing", async () => {
     await seed();
     const mb = (await api("alice", "GET", "/v1/me")).json.mailboxes[0].id;

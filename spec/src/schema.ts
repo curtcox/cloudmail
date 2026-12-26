@@ -42,6 +42,7 @@ type InferProps<P> = Flat<
 
 export const s = {
   str: (o: Opts = {}): Schema<string> => ({ type: "string", ...o }),
+  email: (): Schema<string> => ({ type: "string", maxLength: 320, pattern: "^[^\\s@<>]+@[^\\s@<>]+$" }),
   int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
   num: (o: Opts = {}): Schema<number> => ({ type: "number", ...o }),
   bool: (o: Opts = {}): Schema<boolean> => ({ type: "boolean", ...o }),

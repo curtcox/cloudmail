@@ -4,19 +4,17 @@
 // in a fresh isolate with no network and no bindings; the host checks every intent against the
 // manifest and policy before applying it.
 import type { Action, MailFacts } from "./rules.ts";
+import { s, type Infer } from "./schema.ts";
 
-export interface FunctionManifest {
-  /** Destinations `forward` intents may use; anything else is refused. */
-  forward_to?: string[];
-  /** URLs `webhook` intents may use. */
-  webhooks?: string[];
-  /** SubEtha topics `subetha.publish` intents may use. */
-  subetha_topics?: string[];
-  /** Whether `reply` intents are allowed (an auto-reply to the sender). */
-  reply?: boolean;
-  /** Whether the message given to the function includes ai.category. */
-  ai?: boolean;
-}
+/** What a function may do beyond organizing mail. An intent outside it is refused. */
+export const MANIFEST_SCHEMA = s.obj({
+  "forward_to?": s.arr(s.email(), { maxItems: 20, description: "Addresses `forward` intents may use" }),
+  "webhooks?": s.arr(s.str({ maxLength: 500 }), { maxItems: 10, description: "URLs `webhook` intents may use" }),
+  "subetha_topics?": s.arr(s.str({ maxLength: 200 }), { maxItems: 10, description: "SubEtha topics `subetha.publish` intents may use" }),
+  "reply?": s.bool({ description: "Whether `reply` intents are allowed (an auto-reply to the sender)" }),
+  "ai?": s.bool({ description: "Whether the message given to the function includes ai.category" }),
+});
+export type FunctionManifest = Infer<typeof MANIFEST_SCHEMA>;
 
 /** What the function receives as `msg`: the rule facts plus ids. */
 export interface FunctionMessage extends MailFacts {
