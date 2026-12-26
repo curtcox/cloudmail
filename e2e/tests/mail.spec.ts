@@ -96,3 +96,27 @@ test("admins change settings through the same operations", async ({ page, reques
   await page.getByRole("checkbox", { name: /card numbers/i }).first().uncheck();
   await expect.poll(async () => (await api<{ redact_cards: boolean }>(request, "GET", "/v1/admin/settings")).body.redact_cards).toBe(false);
 });
+
+test("admin menus list the spec's values and send the one picked", async ({ page, request }) => {
+  await signIn(page);
+  await page.goto("/#/admin/filters");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add", exact: true }) });
+  const [action, match] = [form.locator("select").nth(0), form.locator("select").nth(1)];
+  await expect(action).toHaveValue("block");
+  await expect(match).toHaveValue("domain");
+  expect(await match.locator("option").allTextContents()).toEqual(["address", "domain", "ip"]);
+  await action.selectOption("allow");
+  await match.selectOption("ip");
+  await form.getByRole("textbox").fill("203.0.113.7");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "203.0.113.7" })).toBeVisible();
+  const { body } = await api<{ filters: { action: string; match: string; value: string }[] }>(request, "GET", "/v1/admin/filters");
+  expect(body.filters).toContainEqual(expect.objectContaining({ action: "allow", match: "ip", value: "203.0.113.7" }));
+
+  await page.goto("/#/admin/users");
+  const invite = page.locator("form").filter({ has: page.getByRole("button", { name: "Create invite link" }) });
+  await expect(invite.locator("select").first()).toHaveValue("member");
+  await invite.locator("select").first().selectOption("admin");
+  await invite.getByRole("button", { name: "Create invite link" }).click();
+  await expect(page.getByText(/Pending invites: unnamed \(admin/)).toBeVisible();
+});
