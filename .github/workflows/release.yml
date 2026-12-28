@@ -32,7 +32,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
       - name: Check TASKS.md
-        run: npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md
+        run: npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.md
       - name: Run full CI and architecture checks
         run: pnpm check
       - run: pnpm --filter @cloudmail/ui build

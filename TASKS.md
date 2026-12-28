@@ -1,8 +1,8 @@
 # cloudmail: work
 
-The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md).
+The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.2.0/docs/formats/tasklines.md).
 The design is in [PLAN.md](PLAN.md). Check this file with
-`npx --yes github:curtcox/todo#v0.1.0 check --strict`.
+`npx --yes github:curtcox/todo#v0.2.0 check --strict`.
 
 - **Last audited:** 2026-12-26
 - **Phase:** 0 to 8 are built (PLAN §13). Phase 9 is planned.

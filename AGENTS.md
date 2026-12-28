@@ -28,7 +28,7 @@ examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
 scripts/   build.ts (release builds), deploy.ts, generate-costs.mjs
 CHANGELOG.md  versions and the migrations each adds
-TASKS.md   planned work (Tasklines); check with `npx --yes github:curtcox/todo#v0.1.0 check --strict`
+TASKS.md   planned work (Tasklines); check with `npx --yes github:curtcox/todo#v0.2.0 check --strict`
 ```
 
 ## Commands

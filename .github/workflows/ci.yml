@@ -21,7 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Check TASKS.md
-        run: npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md
+        run: npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.md
       - run: node scripts/generate-costs.mjs --check
       - run: pnpm run check:arch
       - run: pnpm typecheck
