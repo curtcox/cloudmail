@@ -20,9 +20,8 @@ the security model is in [docs/security.md](docs/security.md).
   covers it, and the monitors pause a live rule on spikes.
 - **Auth.** Sign-in uses DBA's OIDC flow with the instance host as the client id. People are
   invited with single-use links, not by email address. A production instance can be claimed only
-  by `OWNER_DBA_ACCOUNT`. Every request verifies **offline**, not only
-  reads as §5 has it: a revoked credential is refused once the cached status list is refetched,
-  within `DBA_STATUS_TTL` seconds (300 by default). See `^online-verify` in TASKS.md.
+  by `OWNER_DBA_ACCOUNT`. Direct DBA credentials are checked against a signed status list.
+  Reads use the verifier's cache. Sends and privileged changes fetch a fresh list (§5).
 - **SubEtha.** Webhooks into cloudmail are verified with SubEtha's
   `X-SubEtha-Signature: t=…,v1=HMAC-SHA256` scheme. Mailbox events can publish to a topic
   (`settings.subetha.events_topic`).
@@ -175,7 +174,7 @@ stack so that code and conventions can be shared.
                 │   Worker Loader (user functions)          Cron: costs, GC    │
                 │   Workers AI / Vectorize (optional)                          │
                 └──────────────┬───────────────────────────────┬───────────────┘
-                               │ DBA verify (offline/online)   │ publish / subscribe
+                               │ DBA signed status lists      │ publish / subscribe
                          devicebasedauth.org                SubEtha relay
 ```
 
@@ -248,10 +247,13 @@ cost_snapshots(day, product, qty, cost_usd, source)             -- source: billa
   never hard-coded, per PRINCIPLES §3.2). An account's first user becomes `owner`. Others are
   invited with single-use links and claim them with a DBA credential. As built, a production
   instance's first owner must be named in `OWNER_DBA_ACCOUNT`.
-- **Verification.** The Worker uses `@devicebasedauth/verify`
-  (`createVerifier({ audience: env.PUBLIC_HOST })`). Reads verify **offline**, which is free.
-  Sends, admin changes and function enablement verify **online**, for instant revocation and DBA
-  usage limits.
+- **Verification.** The Worker verifies direct DBA credentials with the vendored
+  `@devicebasedauth/verify`. The signed status list is normally cached for up to `DBA_STATUS_TTL`
+  seconds (300 by default), subject to the issuer's TTL. REST and MCP fetch and verify a fresh
+  signed list before sending mail or running a write that requires an admin scope or `rules:enable`.
+  The operation is refused if the fresh check cannot verify the credential's status. Revocation
+  timing depends on when the issuer publishes the updated list. The fetch uses the issuer's public
+  status list and needs no DBA API key.
 - **Action catalog** (in `spec/actions.md`), with namespaces scoped to mailboxes, addresses or
   labels:
 
@@ -271,8 +273,8 @@ cost_snapshots(day, product, qty, cost_usd, source)             -- source: billa
   `bot@example.com` to `*@example.com`, 20 a day". When a grant asks for **owner approval** on
   sending, an agent's send is held until the owner approves it on DBA's approval page, or in the
   cloudmail UI's *Approvals* view.
-- **Audit.** Every mutating request records the DBA credential id. Revoking a credential in DBA
-  stops it at the next online check, and the audit log shows everything it did.
+- **Audit.** Every mutating request records the DBA credential id. The next fresh check
+  refuses a credential once the issuer lists it as revoked. The audit log shows what it did.
 
 ### 5.1 Fronted mode: behind an operator's gateway
 

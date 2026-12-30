@@ -137,8 +137,9 @@ From an audit on 2026-12-26.
 - [x] Extract the operation-list generator into a shared package? ^op-list-package who:curt needs:decide done:2026-12-29
   Asked in curtcox/cloudmail issue 1 for todospace, which copies the pattern until then. ^op-input-types changes the part it would copy.
   Curt chose “Extract the common generator code and verify both apps’ output before adoption.”
-- [ ] Require a fresh DBA status list for mail sends and admin changes ^fresh-write-status who:claude needs:ts,tests,docs after:online-verify
+- [x] Require a fresh DBA status list for mail sends and admin changes ^fresh-write-status who:claude needs:ts,tests,docs after:online-verify done:2026-12-30
   Apply this to DBA credential checks for sends and admin changes. Preserve the existing read path. Cover a credential revoked after the cache was populated and a failed refresh, and update PLAN.md and docs/security.md when the behavior ships.
+  REST and MCP fetch and verify a fresh signed DBA list before sends, admin writes, and changes requiring rules:enable. Worker tests cover cached reads, a new revocation, and unavailable or invalid status lists. pnpm check passed.
 - [ ] Extract a shared operation-list generator for cloudmail and todospace ^op-list-extract who:claude needs:ts,tests,docs after:op-list-package
   Start with generation code that both services can use. Verify the generated outputs against both applications before either adopts the shared package.
 - [ ] Upgrade cloudmail dependencies in independently verified groups ^dep-majors-staged who:claude needs:ts,tests after:dep-majors

@@ -14,6 +14,8 @@ export interface Principal {
   isAgent: boolean;
   /** Fronted mode: the gateway's reference for this call, kept in the audit log. */
   requestId?: string;
+  /** For a verified DBA credential, require a newly fetched signed status list. */
+  requireFreshStatus?: () => Promise<void>;
   /** Does the principal hold a scope at all (on some resource)? */
   holds(scope: Scope): boolean;
   /** Does it hold a scope for this resource ("mailbox:<id>", "from:<address>")? */

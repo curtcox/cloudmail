@@ -6,7 +6,8 @@ import type { Svc } from "../db.ts";
 import { isLocal, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { providerFetch } from "../providers/http.ts";
-import { createOidcClient, createSiteAuth, type SiteAuth, type SiteAuthResult } from "../vendor/devicebasedauth/site.js";
+import { createOidcClient, createSiteAuth, type DbaPayload, type SiteAuth, type SiteAuthResult } from "../vendor/devicebasedauth/site.js";
+import { createVerifier, type CredentialVerifier } from "../vendor/devicebasedauth/verifier.js";
 import type { Principal } from "./principal.ts";
 import { HOUR } from "../util.ts";
 
@@ -23,23 +24,37 @@ function dbaFetch(env: Env): (input: string, init?: RequestInit) => Promise<Resp
   };
 }
 
-let site: { key: string; auth: SiteAuth } | null = null;
-function siteAuth(env: Env): SiteAuth {
-  const key = `${dbaIssuer(env)}|${audience(env)}|${env.DBA_STATUS_TTL ?? ""}`;
+let site: { key: string; auth: SiteAuth; freshStatus: CredentialVerifier } | null = null;
+function siteAuth(env: Env) {
+  const issuer = dbaIssuer(env);
+  const host = audience(env);
+  const key = `${issuer}|${host}|${env.DBA_STATUS_TTL ?? ""}`;
   if (site?.key !== key) {
     const statusTtl = env.DBA_STATUS_TTL !== undefined ? Number(env.DBA_STATUS_TTL) : undefined;
+    const fetcher = dbaFetch(env);
     site = {
       key,
       auth: createSiteAuth({
-        audience: audience(env), namespace: NAMESPACE, scopes: SCOPES.filter((s) => s !== "session"),
+        audience: host, namespace: NAMESPACE, scopes: SCOPES.filter((s) => s !== "session"),
         // The user is looked up after verification, where the database is at hand.
         linkedUser: async (dbaAccount) => dbaAccount,
-        issuer: dbaIssuer(env), fetch: dbaFetch(env), acceptConnectorTokens: true,
+        issuer, fetch: fetcher, acceptConnectorTokens: true,
         ...(statusTtl !== undefined && Number.isFinite(statusTtl) ? { statusTtl } : {}),
+      }),
+      freshStatus: createVerifier({
+        issuer, audience: host, statusTtl: 0,
+        fetch: (input, init) => fetcher(input, { ...init, cache: "no-store", redirect: "error" }),
       }),
     };
   }
-  return site.auth;
+  return site;
+}
+
+async function requireFreshStatus(verifier: CredentialVerifier, payload: DbaPayload): Promise<void> {
+  let revoked: boolean;
+  try { revoked = await verifier.isRevoked(payload); }
+  catch { throw new ApiError("provider_unavailable", "devicebasedauth.org is unavailable (status_unavailable)"); }
+  if (revoked) throw new ApiError("unauthorized", "devicebasedauth.org credential refused: revoked", { dba_code: "revoked" });
 }
 
 function hasDbaCredential(req: Request): boolean {
@@ -56,7 +71,7 @@ function hasDbaCredential(req: Request): boolean {
 
 export async function authenticateDba(svc: Svc, req: Request): Promise<Principal | null> {
   if (!hasDbaCredential(req)) return null;
-  const auth = siteAuth(svc.env);
+  const { auth, freshStatus } = siteAuth(svc.env);
   const r = await auth.authenticate(req);
   if (!r) return null;
   if (!r.ok) {
@@ -74,6 +89,7 @@ export async function authenticateDba(svc: Svc, req: Request): Promise<Principal
   return {
     userId: user.id, role: user.role, name: user.name, kind: r.kind, credentialId: r.credentialId, deviceName: name || null, sessionId: null,
     isAgent: true,
+    requireFreshStatus: () => requireFreshStatus(freshStatus, r.payload),
     holds: (s: Scope) => satisfiedBy(s).some((x) => role.has(x) && candidates.some((res) => auth.allows(r, x, res))),
     allows: (s: Scope, resource?: string) => satisfiedBy(s).some((x) => role.has(x) && (auth.allows(r, x, resource) || (resource !== undefined && auth.allows(r, x, undefined)))),
   };

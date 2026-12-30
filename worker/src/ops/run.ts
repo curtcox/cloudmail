@@ -18,6 +18,9 @@ export async function runOperation(svc: Svc, principal: Principal, op: Operation
   const v = validate(op.input, raw, { coerce: opts.coerce });
   if (v.problems.length) throw new ApiError("validation_failed", v.problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems: v.problems });
   const declared = new Set(scopesFor(op, v.value as Record<string, unknown>, { optional: true }));
+  if (!op.readOnly && (op.name === "send_message" || [...declared].some((scope) => scope.startsWith("admin:") || scope === "rules:enable"))) {
+    await principal.requireFreshStatus?.();
+  }
   const strict = isLocal(svc.env);
   // Collected rather than thrown at once: helpers turn their own failures into not_found.
   const undeclared = new Set<string>();

@@ -149,6 +149,9 @@ webhook is created. Session and invite tokens are stored only as hashes.
   notification as well.
 - Sanitizing HTML is defense in depth, not a guarantee. The sandbox and the frame's policy are
   what keep a missed case contained.
-- Revoking an agent's credential at devicebasedauth.org takes up to five minutes to reach cloudmail,
-  which caches the issuer's revocation list. Removing the person in *Admin → People*, or pausing
-  sending with a limit of 0, takes effect at once.
+- For direct DBA credentials, REST and MCP fetch a fresh signed status list before sending
+  mail or applying changes that require an admin scope or `rules:enable`. If the list is unavailable
+  or fails verification, the operation is refused. The check depends on when DBA publishes the
+  updated list. Reads use a cached list for up to `DBA_STATUS_TTL` seconds (300 by default), subject
+  to the issuer's TTL. Removing the person in *Admin → People*, or pausing sending with a limit of
+  0, takes effect at once.
