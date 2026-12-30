@@ -4,3 +4,4 @@ packages:
   - ui
   - cli
   - e2e
+  - packages/operation-list

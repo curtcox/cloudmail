@@ -140,8 +140,9 @@ From an audit on 2026-12-26.
 - [x] Require a fresh DBA status list for mail sends and admin changes ^fresh-write-status who:claude needs:ts,tests,docs after:online-verify done:2026-12-30
   Apply this to DBA credential checks for sends and admin changes. Preserve the existing read path. Cover a credential revoked after the cache was populated and a failed refresh, and update PLAN.md and docs/security.md when the behavior ships.
   REST and MCP fetch and verify a fresh signed DBA list before sends, admin writes, and changes requiring rules:enable. Worker tests cover cached reads, a new revocation, and unavailable or invalid status lists. pnpm check passed.
-- [ ] Extract a shared operation-list generator for cloudmail and todospace ^op-list-extract who:claude needs:ts,tests,docs after:op-list-package
+- [x] Extract a shared operation-list generator for cloudmail and todospace ^op-list-extract who:claude needs:ts,tests,docs after:op-list-package done:2026-12-30
   Start with generation code that both services can use. Verify the generated outputs against both applications before either adopts the shared package.
+  Added the standalone OpenAPI request generator in packages/operation-list. Its parameters and request bodies matched all 83 cloudmail operations and all 84 todospace operations at 7a58279. The tarball imported and typechecked outside the workspace. pnpm check and all 15 browser tests passed.
 - [ ] Upgrade cloudmail dependencies in independently verified groups ^dep-majors-staged who:claude needs:ts,tests after:dep-majors
   Stage the upgrades listed in ^dep-majors in small compatible groups. Verify the current vendor requirements, separate runtime changes from tooling changes, and run the existing checks for every group.
 
