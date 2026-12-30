@@ -122,18 +122,27 @@ From an audit on 2026-12-26.
   Dropped `export` from the 87 names used only in their own file, so tsc's noUnusedLocals now sees them; it then named what was dead: dbaEvent, labelNames, auditSend, chunk, currentReport and the Routes component. To look again: `pnpm dlx knip`, with the workaround in docs/arch-tools-proposal.md.
 - [x] Bring PLAN's "Not built or not yet verified" up to date ^plan-current who:claude needs:docs done:2026-12-26
   Also said plainly, there and in docs/security.md, that a revoked credential works for up to five more minutes.
-- [ ] Should sends and admin changes check a credential online, as PLAN §5 says? ^online-verify who:curt needs:decide
+- [x] Should sends and admin changes check a credential online, as PLAN §5 says? ^online-verify who:curt needs:decide done:2026-12-29
   As built, every request verifies offline against a status list cached for DBA_STATUS_TTL (300 s by default), so revoking an agent at devicebasedauth.org takes up to five minutes. Options: keep that; check online for those operations, which costs a request each and needs a devicebasedauth.org API key as a new secret; or fetch the status list afresh for those operations, which needs no key. The issuer's event webhook alone is not enough: the verifier remembers pushed revocations per isolate.
+  Curt chose “Fetch a fresh signed status list for sends and admin changes.” Refuse those operations if a fresh verified list is unavailable.
 - [x] Update packages within their major versions ^dep-minor who:claude needs:ts done:2026-12-26
   wrangler 4.177.0, @cloudflare/vitest-plugin 1.13.2, workers-types, postal-mime 4.3.0 and typescript-eslint 8.77.0; the rest were already the latest of their major. Tests, e2e and a dry-run deploy pass on them.
 - [x] Typecheck and lint the build, deploy and check scripts ^scripts-typecheck who:claude needs:ts done:2026-12-26
   No tsconfig covered scripts/ or spec/scripts, so nothing checked them. ESLint now also refuses a promise nobody waits for, everywhere.
 - [x] A view that fails to load should say so ^load-failures who:claude needs:ts,tests done:2026-12-26
   Found by the promise rule. Most views said "Loading…" for ever, the conversation list said "Nothing in your inbox.", and a message body that couldn't be fetched showed the error's JSON as the message. Every view now loads through useLoad or useOp (ui/src/load.tsx), which also drops an answer that arrives after a newer request; `Loading` shows the failure with "Try again".
-- [ ] Which major package updates to take, and when? ^dep-majors who:curt needs:decide
+- [x] Which major package updates to take, and when? ^dep-majors who:curt needs:decide done:2026-12-29
   Behind by a major version on 2026-12-26: hono 4 → 5 and preact 10 → 11 (both shipped), vite 7 → 8, vitest 4 → 5, TypeScript 5.9 → 7. @types/node stays at 22 to match the Node the repository supports. No open security alert needs any of them.
-- [ ] Extract the operation-list generator into a shared package? ^op-list-package who:curt needs:decide
+  Curt chose “Approve staged, independently verified upgrades in both repos.”
+- [x] Extract the operation-list generator into a shared package? ^op-list-package who:curt needs:decide done:2026-12-29
   Asked in curtcox/cloudmail issue 1 for todospace, which copies the pattern until then. ^op-input-types changes the part it would copy.
+  Curt chose “Extract the common generator code and verify both apps’ output before adoption.”
+- [ ] Require a fresh DBA status list for mail sends and admin changes ^fresh-write-status who:claude needs:ts,tests,docs after:online-verify
+  Apply this to DBA credential checks for sends and admin changes. Preserve the existing read path. Cover a credential revoked after the cache was populated and a failed refresh, and update PLAN.md and docs/security.md when the behavior ships.
+- [ ] Extract a shared operation-list generator for cloudmail and todospace ^op-list-extract who:claude needs:ts,tests,docs after:op-list-package
+  Start with generation code that both services can use. Verify the generated outputs against both applications before either adopts the shared package.
+- [ ] Upgrade cloudmail dependencies in independently verified groups ^dep-majors-staged who:claude needs:ts,tests after:dep-majors
+  Stage the upgrades listed in ^dep-majors in small compatible groups. Verify the current vendor requirements, separate runtime changes from tooling changes, and run the existing checks for every group.
 
 ## Diagnostics
 
