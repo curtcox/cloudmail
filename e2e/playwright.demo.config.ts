@@ -13,7 +13,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${port}/cloudmail/`,
-    trace: "retain-on-failure",
+    // No trace: recording one runs a script in every frame, and the sandbox around a message reports
+    // that as a blocked script, which the tests would count as a problem of the demo's.
+    screenshot: "only-on-failure",
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 900 },
     ...(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {}),
