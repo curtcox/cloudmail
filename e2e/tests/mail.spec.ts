@@ -80,6 +80,41 @@ test("a person without a role sees no admin pages", async ({ browser, baseURL })
   await context.close();
 });
 
+test("on a phone the side menu opens over the page and gets out of the way", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const menu = page.getByRole("button", { name: "Menu" });
+  const rail = page.getByRole("navigation", { name: "Mail" });
+  await expect(rail).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect((await page.getByRole("searchbox").boundingBox())!.width).toBeGreaterThan(100);
+
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await rail.getByRole("link", { name: "Audit log" }).click();
+  await expect(page).toHaveURL(/#\/admin\/audit/);
+  await expect(rail).toBeHidden();
+
+  // The page already shown is still a choice; Escape and a tap beside the menu close it too.
+  await menu.click();
+  await rail.getByRole("link", { name: "Audit log" }).click();
+  await expect(rail).toBeHidden();
+  await menu.click();
+  await page.keyboard.press("Escape");
+  await expect(rail).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.mouse.click(310, 400);
+  await expect(rail).toBeHidden();
+
+  // Turned sideways, there is room for both, and the page can be used again.
+  await menu.click();
+  await page.setViewportSize({ width: 900, height: 420 });
+  await expect(menu).toBeHidden();
+  await expect(rail).toBeVisible();
+  await expect(page.locator("main")).not.toHaveAttribute("inert");
+});
+
 test("admins change settings through the same operations", async ({ page, request }) => {
   await signIn(page);
   await page.getByRole("link", { name: "Settings" }).click();

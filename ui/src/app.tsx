@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { call, fetchText } from "./api.ts";
 import { Admin } from "./views/admin.tsx";
 import { Compose } from "./views/compose.tsx";
@@ -8,7 +8,7 @@ import { configureReports, openReport, reporting } from "./problems.ts";
 import { Loading, useLoad } from "./load.tsx";
 import { refreshSidebar } from "./sidebar.ts";
 import { ADMIN_TABS, go, href, lastList, route } from "./router.ts";
-import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
+import { authConfig, composeState, isAdmin, labels, listVersion, mailboxes, me, menuOpen, pendingApprovals, showHelp, toast, toasts, ui } from "./state.ts";
 import { config, followEvents, send } from "./transport.ts";
 
 /** Shown signed in or not, and only when the operator (or the host page) set where reports go. */
@@ -43,6 +43,34 @@ function SignIn() {
   );
 }
 
+/** As in style.css: below this there is no room for the side menu beside the page. */
+const NARROW = "(max-width: 800px)";
+
+function MenuButton() {
+  return <button id="menu" class="menu" type="button" aria-label="Menu" aria-expanded={menuOpen.value} aria-controls="rail" onClick={() => { menuOpen.value = !menuOpen.value; }}>☰</button>;
+}
+
+function closeMenu() {
+  if (!menuOpen.value) return;
+  menuOpen.value = false;
+  ui.root.getElementById("menu")?.focus();
+}
+
+/** The open menu takes the focus, and closes when the page changes or gets room for both. */
+function useMenu() {
+  const open = menuOpen.value;
+  useEffect(() => { menuOpen.value = false; }, [route.value]);
+  // As it is shown, not after: a quick Escape must find the focus here, to give it back.
+  useLayoutEffect(() => {
+    if (!open) return;
+    ui.root.getElementById("rail")?.focus();
+    const room = matchMedia(NARROW);
+    const close = () => { menuOpen.value = false; };
+    room.addEventListener("change", close);
+    return () => room.removeEventListener("change", close);
+  }, [open]);
+}
+
 function Rail() {
   const r = route.value;
   const mb = r.view === "mail" ? r.mailbox : lastList.value.mailbox;
@@ -52,7 +80,7 @@ function Rail() {
   const ls = labels.value.filter((l) => mb === "all" || l.mailbox_id === mb);
   const names = [...new Map(ls.map((l) => [l.name, l])).values()];
   return (
-    <nav class="rail" aria-label="Mail">
+    <nav class={`rail ${menuOpen.value ? "open" : ""}`} id="rail" tabIndex={-1} aria-label="Mail" onClick={(e) => { if ((e.target as Element).closest("a, button")) menuOpen.value = false; }}>
       <button class="btn compose" onClick={() => { composeState.value = {}; }} title="Compose (c)">✎ Compose</button>
       {mailboxes.value.length > 1 && (
         <select class="mbsel" value={mb} onChange={(e) => go({ view: "mail", mailbox: (e.target as HTMLSelectElement).value, q: "", thread: null })} aria-label="Mailbox">
@@ -84,6 +112,7 @@ function Rail() {
           <li><a class={r.view === "admin" && r.tab === tab ? "active" : ""} href={href({ view: "admin", tab })}>{label}</a></li>
         ))}
       </ul></>)}
+      <p class="signed-in small muted">Signed in as {me.value?.name}</p>
     </nav>
   );
 }
@@ -149,7 +178,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key === "c") { e.preventDefault(); composeState.value = {}; }
   else if (e.key === "/") { e.preventDefault(); (ui.root.getElementById("search") as HTMLInputElement | null)?.focus(); }
   else if (e.key === "?") showHelp.value = !showHelp.value;
-  else if (e.key === "Escape") { showHelp.value = false; }
+  else if (e.key === "Escape") { showHelp.value = false; closeMenu(); }
   else document.dispatchEvent(new CustomEvent("cm-key", { detail: e.key }));
 }
 
@@ -224,23 +253,26 @@ export function App() {
     return () => removeEventListener("keydown", onKey);
   }, []);
   useLive();
+  useMenu();
   if (!ready) return <Loading of={[start]} />;
   if (!me.value) return <>{config.embedded ? <NotConnected reason={failure} /> : <SignIn />}<Toasts /></>;
   const r = route.value;
   return (
     <div class="shell">
       <header class="top">
-        <a class="brand" href={href({ view: "mail", mailbox: "all", q: "", thread: null })}><span class="logo" aria-hidden="true" />cloudmail</a>
+        <MenuButton />
+        <a class="brand" href={href({ view: "mail", mailbox: "all", q: "", thread: null })} aria-label="cloudmail"><span class="logo" aria-hidden="true" /><span class="name">cloudmail</span></a>
         <SearchBar />
         <div class="who">
-          <button class="link" onClick={() => { showHelp.value = true; }} title="Keyboard shortcuts (?)">?</button>
+          <button class="link keys" onClick={() => { showHelp.value = true; }} title="Keyboard shortcuts (?)">?</button>
           <ReportButton />
-          <span title={me.value.role}>{me.value.name}</span>
+          <span class="name" title={me.value.role}>{me.value.name}</span>
           {!config.embedded && <button class="link" onClick={async () => { await send("/auth/signout", { method: "POST", headers: { "x-requested-with": "cloudmail" } }); location.reload(); }}>Sign out</button>}
         </div>
       </header>
       <Rail />
-      <main class="main">
+      {menuOpen.value && <div class="menu-back" onClick={closeMenu} />}
+      <main class="main" inert={menuOpen.value}>
         {r.view === "mail" && <Mail route={r} />}
         {r.view === "drafts" && <Drafts />}
         {r.view === "outbox" && <Outbox />}

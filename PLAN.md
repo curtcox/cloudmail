@@ -341,7 +341,7 @@ A static single-page app (Preact and signals, built with Vite, as in SubEtha Cha
 the Worker's assets.
 
 - **Layout.** A left rail with mailboxes, labels, *Approvals*, *Rules* and *Admin*. A message list
-  grouped by conversation. A reading pane or full-thread view.
+  grouped by conversation. A reading pane or full-thread view. On a phone, a menu button slides the rail over the page.
 - **Mail actions.** Compose in a modal or full window, with drafts autosaved. Reply, reply-all and
   forward, with the quote collapsed. Archive, trash, labels, star, read/unread, and undo send
   (a short hold in the outbound queue). Snooze is a stretch goal.

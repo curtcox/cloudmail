@@ -153,7 +153,7 @@ test("a second tab works on a copy of its own", async ({ page, context }) => {
   await expect(panel(second).getByText("They aren't kept in this tab")).toBeVisible();
 });
 
-test("fits a phone, with the panel as the way around", async ({ page }) => {
+test("fits a phone, with cloudmail's own menu and the panel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await expect(panel(page)).toBeHidden();
@@ -161,5 +161,9 @@ test("fits a phone, with the panel as the way around", async ({ page }) => {
   await panel(page).getByRole("link", { name: "Approvals" }).click();
   await expect(panel(page)).toBeHidden();
   await expect(page.locator(".approval")).toHaveCount(2);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.locator(".rail").getByRole("link", { name: "Drafts" }).click();
+  await expect(page.locator(".rail")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

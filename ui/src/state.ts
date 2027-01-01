@@ -14,6 +14,8 @@ export const pendingApprovals = signal(0);
 export const toasts = signal<Toast[]>([]);
 export const composeState = signal<null | ComposeInit>(null);
 export const showHelp = signal(false);
+/** Whether the side menu covers the page, where there is no room for it beside the page. */
+export const menuOpen = signal(false);
 export const listVersion = signal(0);
 
 let seq = 0;

@@ -74,6 +74,20 @@ test("the embedded UI loads mail, attachments and live events through the transp
   expect(errors).toEqual([]);
 });
 
+test("on a phone the embedded UI's side menu stays inside its element", async ({ page }) => {
+  await host(page);
+  await apiSignIn(page.request);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/e2e-host/");
+  const rail = page.getByRole("navigation", { name: "Mail" });
+  await page.addStyleTag({ content: "#mail { margin-top: 100px; height: 600px !important }" });
+  await page.getByRole("button", { name: "Menu" }).click();
+  expect((await rail.boundingBox())!.y).toBeGreaterThanOrEqual(100);
+  await rail.getByRole("link", { name: "Drafts" }).click();
+  await expect(page).toHaveURL(/\/e2e-host\/drafts/);
+  await expect(rail).toBeHidden();
+});
+
 test("the embedded UI has no sign-in screen", async ({ page }) => {
   await host(page);
   await page.goto("/e2e-host/");
