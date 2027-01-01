@@ -15,6 +15,8 @@ the event sink, card-number redaction, fronted mode (a `Front` entrypoint for ga
 (`mount(element, { transport, basePath })`). "Report a problem" is off until the instance file has
 `problem_reports`, or a gateway's page passes `problemReports` to `mount`.
 
+`demo/` is a public demo that runs the Worker and the UI in one browser tab, published to GitHub Pages.
+
 `@cloudmail/spec`'s clients check each operation's input against its schema when they compile;
 pass a `string` variable, not a literal, to call an operation whose name is only known at run time.
 

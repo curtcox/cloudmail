@@ -1,0 +1,28 @@
+{
+  "name": "@cloudmail/demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "typecheck": "tsc -p . && tsc -p src/cloud && tsc -p src/page",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cloudmail/spec": "workspace:*",
+    "@cloudmail/ui": "workspace:*",
+    "@cloudmail/worker": "workspace:*",
+    "@preact/signals": "^2.11.0",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "preact": "^10.29.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@preact/preset-vite": "^2.10.0",
+    "typescript": "5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "4.1.12"
+  }
+}

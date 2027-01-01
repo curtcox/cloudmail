@@ -68,7 +68,7 @@ export default tseslint.config(
     ],
   },
   {
-    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/**/*.ts", "spec/scripts/**/*.ts"],
+    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "demo/src/**/*.{ts,tsx}", "scripts/**/*.ts", "spec/scripts/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {

@@ -1,0 +1,34 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the demo instance > has run its rules, function, filters and limits 1`] = `
+[
+  [
+    "First reply",
+    "shadow",
+  ],
+  [
+    "Flag spoofed mail",
+    "live",
+  ],
+  [
+    "Invoices",
+    "live",
+  ],
+  [
+    "Newsletters",
+    "live",
+  ],
+  [
+    "Order lookup",
+    "live",
+  ],
+  [
+    "Sales pitches",
+    "live",
+  ],
+  [
+    "Star urgent repairs",
+    "draft",
+  ],
+]
+`;

@@ -3,5 +3,6 @@ packages:
   - worker
   - ui
   - cli
+  - demo
   - e2e
   - packages/operation-list

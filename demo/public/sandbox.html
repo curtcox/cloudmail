@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- Runs user functions for src/page/sandbox.ts. It is framed without allow-same-origin, and this
+     policy gives the worker no network, which stands in for the Worker Loader's isolate. -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:; worker-src blob:">
+<script>
+  const data = (js) => "data:text/javascript;charset=utf-8," + encodeURIComponent(js);
+  const LIMIT_MS = 1500;
+
+  function run({ harness, user, body }) {
+    // A frame without an origin can't start a module worker, but a classic one can import modules.
+    const main = `import(${JSON.stringify(data(harness.replace("./user.js", data(user))))}).then(({ default: harness }) => {
+      onmessage = async (e) => postMessage(await (await harness.fetch(new Request("https://function.invalid/", { method: "POST", body: e.data }))).text());
+      postMessage(null);
+    }, (e) => postMessage(JSON.stringify({ error: String(e) })));`;
+    const url = URL.createObjectURL(new Blob([main], { type: "text/javascript" }));
+    return new Promise((resolve) => {
+      const worker = new Worker(url);
+      const done = (reply) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve(reply); };
+      const fail = (error) => done(JSON.stringify({ error }));
+      const timer = setTimeout(() => fail("the function took too long"), LIMIT_MS);
+      // The first message says the modules are loaded.
+      worker.onmessage = (e) => (e.data === null ? worker.postMessage(body) : done(e.data));
+      worker.onerror = (e) => { e.preventDefault(); fail(e.message || "the function could not be loaded"); };
+    });
+  }
+
+  addEventListener("message", async (e) => {
+    if (e.source !== parent) return;
+    parent.postMessage({ id: e.data.id, reply: await run(e.data) }, "*");
+  });
+  // Start one worker ahead of time, so the first real run isn't the slow one.
+  run({ harness: 'import "./user.js"; export default { fetch: () => new Response("{}") };', user: "", body: "" }).then(() => parent.postMessage({ ready: true }, "*"));
+</script>

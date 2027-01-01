@@ -92,12 +92,12 @@ function HtmlBody({ id }: { id: string }) {
   const [images, setImages] = useState(false);
   const [body, load] = useLoad(async () => {
     // A srcdoc frame doesn't get the response's CSP header, so the same policy goes in as a meta tag:
-    // nothing loads except inline styles and images through this instance's signed proxy. Embedded,
-    // the proxy is behind the host's transport, so images are fetched through it and inlined, and
-    // the frame loads nothing at all.
-    const csp = `default-src 'none'; img-src data:${config.embedded ? "" : ` ${location.origin}/v1/image-proxy`}; style-src 'unsafe-inline'; font-src data:; form-action 'none'`;
+    // nothing loads except inline styles and images through this instance's signed proxy. Where the
+    // browser can't reach that proxy itself (config.direct), images are fetched through the
+    // transport and inlined, and the frame loads nothing at all.
+    const csp = `default-src 'none'; img-src data:${config.direct ? ` ${location.origin}/v1/image-proxy` : ""}; style-src 'unsafe-inline'; font-src data:; form-action 'none'`;
     const { text: fetched, headers } = await fetchText(`/v1/messages/${id}/html${images ? "?images=true" : ""}`);
-    const text = config.embedded ? await inlineProxiedImages(fetched, send) : fetched;
+    const text = config.direct ? fetched : await inlineProxiedImages(fetched, send);
     const blocked = headers.get("x-blocked-images");
     return {
       doc: `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d2433;word-wrap:break-word}img{max-width:100%;height:auto}</style>${text}`,

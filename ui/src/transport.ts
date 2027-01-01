@@ -8,15 +8,20 @@ export type Transport = (path: string, init?: RequestInit) => Promise<Response>;
 
 interface UiConfig {
   transport: Transport;
-  /** Embedded: no sign-in or sign-out, links and images through the transport, path routing. */
+  /** Embedded: no sign-in or sign-out, path routing. */
   embedded: boolean;
+  /**
+   * Whether the browser can reach cloudmail without the transport, as it can standalone: by a link,
+   * an <img> or a WebSocket to this origin. If not, all of those go through the transport.
+   */
+  direct: boolean;
   /** Embedded: the host page's path the UI's routes live under, such as `/mail`. */
   basePath: string;
 }
 
 const sameOrigin: Transport = (path, init) => fetch(path, { credentials: "same-origin", ...init });
 
-export const config: UiConfig = { transport: sameOrigin, embedded: false, basePath: "" };
+export const config: UiConfig = { transport: sameOrigin, embedded: false, direct: true, basePath: "" };
 
 export function configure(c: Partial<UiConfig>) {
   Object.assign(config, c);

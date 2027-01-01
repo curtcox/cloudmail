@@ -2,6 +2,9 @@
 
 Simple web based agent friendly email for Cloudflare domains.
 
+**[Try the demo](https://curtcox.github.io/cloudmail/)**: a made-up business's mail, running entirely
+in your browser. No account, and no mail is sent ([how it works](demo/README.md)).
+
 Self-hosted on your own Cloudflare account:
 
 - a Gmail-like web UI;

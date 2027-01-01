@@ -18,6 +18,8 @@ The design is in [PLAN.md](PLAN.md). Check this file with
   Include a delivered event: its `send_events` row should have an `outbox_id`, which shows that Cloudflare's event `messageId` is the one its send binding returned.
   Owner 2026-12-31 (asked in session): not now; look again 2027-07-01.
 - [x] Playwright end-to-end tests against wrangler dev (`e2e/`) ^e2e who:claude needs:ts done:2026-12-18
+- [x] A demo on GitHub Pages with sample data, needing no domain or account (`demo/`) ^demo-site needs:ts,tests,ci,docs who:claude done:2027-01-01
+  Owner decisions 2027-01-01: published from main, opens in the inbox as the owner, a collapsible demo panel plays everyone outside, and the sample data is a small business.
 - [ ] The cloudmail endpoint type and contract vectors on the SubEtha side ^subetha-endpoint #external
   Changes in curtcox/subetha (PLAN §11).
 - [x] Run `tl check --strict` on this file in CI ^tasks-ci who:claude needs:ci done:2026-12-18

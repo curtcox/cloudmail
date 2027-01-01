@@ -166,12 +166,13 @@ function onLiveEvent(data: string) {
 
 /**
  * Live updates, one stream per mailbox the user can read: a WebSocket standalone, or Server-Sent
- * Events read with fetch through the transport when embedded (a gateway can't authorize a socket).
+ * Events read with fetch through the transport when it is the only way to cloudmail (embedded, a
+ * gateway can't authorize a socket).
  */
 function useLive() {
   useEffect(() => {
     const ids = (me.value?.mailboxes ?? []).map((m) => m.id);
-    if (config.embedded) {
+    if (!config.direct) {
       const ctl = new AbortController();
       for (const id of ids) void followEvents(`/v1/events?mailbox=${encodeURIComponent(id)}`, onLiveEvent, ctl.signal);
       return () => ctl.abort();

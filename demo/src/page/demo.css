@@ -1,0 +1,69 @@
+/* The demo's frame around cloudmail. Ink and amber keep it apart from the product it shows. */
+:root { --demo-ink: #2b2118; --demo-amber: #f4b942; --demo-panel: #fdf8ee; --demo-line: #e6d9bf; --demo-accent: #7a4b00; }
+@media (prefers-color-scheme: dark) { :root { --demo-ink: #0c0a08; --demo-panel: #211c15; --demo-line: #3d3427; --demo-accent: #f4b942; } }
+
+html, body { height: 100%; }
+body { display: grid; grid-template: 40px minmax(0, 1fr) / minmax(0, 1fr) auto; overflow: hidden; }
+#demo { display: contents; }
+
+/* Containment makes cloudmail's fixed parts (compose, toasts, dialogs) stay inside its own area. */
+#app { grid-area: 2 / 1; overflow: auto; contain: layout; }
+#app .shell { height: 100%; }
+#app .signin { min-height: 100%; }
+.starting { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); padding: 24px; }
+
+.demo-bar { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--demo-ink); color: #f6efe3; font-size: 13px; }
+.demo-bar a { color: var(--demo-amber); white-space: nowrap; }
+.demo-bar .btn { background: transparent; color: inherit; border-color: #7d6f5c; white-space: nowrap; }
+.demo-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-tag { margin: 0; width: fit-content; background: var(--demo-amber); color: #2b2118; font-weight: 650; font-size: 12px; padding: 1px 8px; border-radius: 4px; }
+
+.demo-panel { grid-area: 2 / 2; width: 348px; display: flex; flex-direction: column; min-height: 0; background: var(--demo-panel); border-left: 1px solid var(--demo-line); }
+.demo-panel a, .demo-panel .link { color: var(--demo-accent); text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+.demo-panel h3 { text-transform: none; letter-spacing: 0; color: inherit; }
+.demo-panel p { margin: 0 0 10px; }
+.demo-panel input:not([type=checkbox]), .demo-panel select, .demo-panel textarea, .demo-panel .btn:not(.primary) { background: var(--panel); border-color: var(--demo-line); }
+.demo-panel .btn.primary { background: var(--demo-accent); border-color: var(--demo-accent); color: var(--demo-panel); justify-content: center; }
+.demo-tabs { display: flex; border-bottom: 1px solid var(--demo-line); padding: 0 8px; }
+.demo-tabs button { flex: 1 0 auto; font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 6px 8px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.demo-tabs button[aria-selected=true] { color: inherit; font-weight: 600; border-color: var(--demo-amber); }
+.demo-tabs button:focus-visible { outline: 2px solid var(--demo-accent); outline-offset: -3px; }
+.demo-count { margin-left: 4px; background: var(--demo-amber); color: #2b2118; border-radius: 8px; padding: 0 5px; font-size: 11px; font-weight: 600; }
+.demo-body { overflow-y: auto; padding: 14px 16px 24px; flex: 1; }
+
+.demo-places { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.demo-places a { display: block; font-weight: 600; }
+.demo-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.demo-form { display: grid; gap: 8px; justify-items: stretch; }
+.demo-form p { margin: 0; }
+.demo-form label { display: grid; gap: 3px; font-size: 12.5px; }
+.demo-form input, .demo-form select, .demo-form textarea { font-size: 14px; width: 100%; }
+.demo-form .btn.small { justify-self: start; }
+.demo-accepted { color: var(--good); }
+.demo-refused { color: var(--bad); overflow-wrap: anywhere; }
+
+.demo-delivery { border-top: 1px solid var(--demo-line); padding: 8px 0; }
+.demo-delivery summary { margin: 0; color: inherit; overflow-wrap: anywhere; }
+.demo-delivery summary .muted { display: block; }
+.demo-kind { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--demo-line); background: var(--panel); }
+.demo-kind.bounce { color: var(--bad); }
+.demo-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--demo-line); border-radius: 6px; padding: 8px; max-height: 240px; overflow: auto; margin: 8px 0; }
+
+.demo-tasks, .demo-people { display: grid; gap: 6px; margin-bottom: 12px; }
+.demo-check { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.demo-log { padding-left: 20px; margin: 12px 0; display: grid; gap: 6px; }
+.demo-log .bad { color: var(--bad); }
+.demo-log details summary { margin: 0; font-size: 12px; }
+
+.demo-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 24px; width: min(440px, 92vw); }
+.demo-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.demo-dialog h2 { margin: 10px 0; font-size: 20px; }
+.demo-dialog form { display: grid; gap: 8px; margin-top: 16px; }
+.demo-dialog form label { display: grid; gap: 4px; }
+.demo-dialog form .btn { justify-self: start; }
+
+@media (max-width: 800px) {
+  .demo-panel { grid-area: 2 / 1; width: auto; z-index: 1; }
+  .demo-bar { gap: 10px; padding: 0 12px; }
+  .demo-bar a { display: none; }
+}

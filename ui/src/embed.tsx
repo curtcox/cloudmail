@@ -52,7 +52,7 @@ export function mount(element: HTMLElement, opts: MountOptions): Mounted {
   if (typeof opts?.transport !== "function") throw new TypeError("mount needs a transport");
   mounted?.unmount();
   const basePath = (opts.basePath ?? "").replace(/\/+$/, "");
-  configure({ transport: opts.transport, embedded: true, basePath });
+  configure({ transport: opts.transport, embedded: true, direct: false, basePath });
   const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = shadowCss(css);

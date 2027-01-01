@@ -23,7 +23,10 @@ ui/        Preact + signals SPA (src/views per area, src/webmcp.ts), built by Vi
 cli/       cloudmail CLI (generated from the operation list), `cloudmail instance render`
 docs/      self-hosting.md, api.md (REST/MCP/WebMCP/CLI), security.md
 e2e/       Playwright against wrangler dev (local mode, fresh database on port 8799), including the
-           embedded UI on a stand-in host page
+           embedded UI on a stand-in host page; e2e/demo tests the built demo
+demo/      the public demo (demo/README.md): the unmodified Worker and UI in one browser tab.
+           src/cloud simulates Cloudflare and everyone outside; src/page boots the UI and the demo
+           panel. .github/workflows/pages.yml publishes it from main
 examples/  instance.example.json: an instance file for example.com (PLAN §2.1)
 costs.yaml Cloudflare rates with sources; scripts/generate-costs.mjs → costs.generated.json
 scripts/   build.ts (release builds), deploy.ts, generate-costs.mjs
@@ -44,6 +47,8 @@ pnpm run build --instance <file> --env <name> --out <dir>   # reproducible relea
 pnpm run deploy --instance <file> --env <name>   # build, migrate, deploy (docs/self-hosting.md)
 spec/scripts/check-package.sh   # pack @cloudmail/spec, install it in an empty project, typecheck
 pnpm e2e           # Playwright end-to-end tests (E2E_CHANNEL=chrome to use an installed Chrome)
+pnpm demo          # the demo on Vite's dev server
+pnpm e2e:demo      # build the demo and test it in a browser, as pages.yml does before publishing
 ```
 
 Local mode needs no accounts: sign in by name, inject mail with
@@ -107,7 +112,9 @@ and read what would have been sent at `/dev/outbox`.
   `<img src>` targeting `/v1/`) and `pnpm run check:boundaries`. After
   changing it, run `pnpm dev` and check the page in a browser (and `ui/embed-demo/` for the
   embedded UI).
-- Tests sit in `worker/test`, `spec/test`, `cli/test` and `ui/test`; run `pnpm check` before every push.
+- **The demo runs the real code.** A new binding, outbound host or module in `worker/src` needs a
+  stand-in in `demo/src/cloud`. Never branch on the demo in `worker/src` or `ui/src`.
+- Tests sit in `worker/test`, `spec/test`, `cli/test`, `ui/test` and `demo/test`; run `pnpm check` before every push.
 - **The gateway contract** (`GATEWAY_CONTRACT` in `spec/src/front.ts`) covers the Front methods,
   the principal assertion and every operation's method, path, scope and input fields. When
   `spec/test/contract.test.ts` fails, raise the minor for additions and the major for anything
