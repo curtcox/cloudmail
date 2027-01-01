@@ -115,6 +115,29 @@ test("on a phone the side menu opens over the page and gets out of the way", asy
   await expect(page.locator("main")).not.toHaveAttribute("inert");
 });
 
+test("on a phone each conversation has its sender above its subject", async ({ page, request }) => {
+  const s = subject("Stacked");
+  await inject(request, { subject: s, from: "Somebody With Quite A Long Name Indeed <long@sender.test>" });
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const row = page.getByRole("option").filter({ hasText: s });
+  const [who, what, time, star] = await Promise.all([".who", ".what", "time", ".star"].map(async (part) => (await row.locator(part).boundingBox())!));
+  expect(who!.y + who!.height).toBeLessThanOrEqual(what!.y);
+  expect(who!.x).toBe(what!.x);
+  expect(who!.x + who!.width).toBeLessThanOrEqual(time!.x);
+  expect(what!.width).toBeGreaterThan(180);
+  expect(star!.x + star!.width).toBeLessThanOrEqual(320);
+  // The star and the box still act on the conversation without opening it.
+  await row.getByRole("button", { name: "Star" }).click();
+  await expect(row.getByRole("button", { name: "Unstar" })).toBeVisible();
+  await row.getByRole("checkbox").check();
+  await expect(row).toBeVisible();
+
+  await page.goto("/#/rules");
+  const add = (await page.getByRole("button", { name: "New", exact: true }).boundingBox())!;
+  expect(add.x + add.width).toBeLessThanOrEqual(320);
+});
+
 test("admins change settings through the same operations", async ({ page, request }) => {
   await signIn(page);
   await page.getByRole("link", { name: "Settings" }).click();
