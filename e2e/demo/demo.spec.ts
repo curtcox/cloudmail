@@ -136,7 +136,6 @@ test("changes are kept across visits until the visitor starts over", async ({ pa
   await pitch.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Trash" }).click();
   await expect(pitch).toHaveCount(0);
-  await page.waitForTimeout(1000);
   await page.reload();
   await expect(mail(page, "Bike fitting this week?")).toBeVisible();
   await expect(pitch).toHaveCount(0);

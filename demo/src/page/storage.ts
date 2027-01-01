@@ -37,7 +37,13 @@ export async function openStorage(): Promise<Host["storage"]> {
       const [keys, values] = await Promise.all([settled(store.getAllKeys()), settled(store.getAll() as IDBRequest<StoredObject[]>)]);
       return { snapshot, objects: new Map(keys.map((k, i) => [String(k), values[i]!])) };
     },
-    async save(snapshot) { await settled(write("state").put(snapshot, "snapshot")); },
+    async save(snapshot) {
+      const store = write("state");
+      const put = settled(store.put(snapshot, "snapshot"));
+      // A page that is closing keeps only what was committed by name.
+      store.transaction.commit();
+      await put;
+    },
     putObject(key, object) { quietly(write("objects").put(object, key)); },
     deleteObject(key) { quietly(write("objects").delete(key)); },
     async clear() { await Promise.all([settled(write("state").clear()), settled(write("objects").clear())]); },
