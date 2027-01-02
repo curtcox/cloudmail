@@ -42,6 +42,20 @@ describe("instance files", () => {
     expect(c.vars.OWNER_DBA_ACCOUNT).toBeUndefined();
   });
 
+  it("requires the front and event keys where the file asks for them, and never holds them", () => {
+    const gateway = { host: undefined, public_url: "https://gateway.example.com/mail", auth: { mode: "fronted", owner: "acct_owner", front_key: true } } as const;
+    const c = renderWrangler(withEnv({ ...gateway, events: { service: "ops-gateway", key: true } }), "production", base, paths) as Record<string, any>;
+    expect(c.secrets).toEqual({ required: ["FRONT_KEY", "EVENTS_KEY"] });
+    expect(c.vars.FRONT_KEY_REQUIRED).toBe("true");
+    const plain = renderWrangler(example, "production", base, paths) as Record<string, any>;
+    expect(plain.secrets).toBeUndefined();
+    expect(plain.vars.FRONT_KEY_REQUIRED).toBeUndefined();
+    const at = (e: Parameters<typeof withEnv>[0]) => validateInstance(withEnv(e)).map((p) => p.path);
+    expect(at({ auth: { mode: "standalone", owner: "", front_key: true } })).toEqual(["environments.production.auth.front_key"]);
+    expect(at({ events: { queue: "q", key: true } })).toEqual(["environments.production.events.key"]);
+    expect(at({ vars: { FRONT_KEY: "x", EVENTS_KEY: "x", FRONT_KEY_REQUIRED: "false" } })).toHaveLength(3);
+  });
+
   it("binds an event sink, a queue or a service", () => {
     const q = renderWrangler(withEnv({ events: { queue: "ops-events" } }), "production", base, paths) as Record<string, any>;
     expect(q.queues.producers).toContainEqual({ binding: "EVENTS", queue: "ops-events" });

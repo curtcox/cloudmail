@@ -20,7 +20,10 @@ the event sink, card-number redaction, fronted mode (a `Front` entrypoint for ga
 `@cloudmail/spec`'s clients check each operation's input against its schema when they compile;
 pass a `string` variable, not a literal, to call an operation whose name is only known at run time.
 
-Gateway contract: 1.0. `/health` and `Front.health()` report it as `contract`.
+Gateway contract: 1.1. `/health` and `Front.health()` report it as `contract`. 1.1 adds an optional `key` to
+every `Front` method but `health`: a fronted instance with the `FRONT_KEY` secret refuses calls without it, and one
+whose instance file says `auth.front_key` refuses every call until it is set. The event sink can send a key too
+(`events.key`, `EVENTS_KEY`), as `record(batch, key)`.
 
 Migrations:
 

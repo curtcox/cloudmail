@@ -34,7 +34,7 @@ and replace every value. Each environment (such as `production` and `staging`) n
 | `d1_id` | the id `wrangler d1 create` prints (step 2) |
 | `email_provider` | `cloudflare` (real sending), or `capture` outside production |
 | `ai_provider` | `workers` (Workers AI), `stub` or `none` |
-| `auth` | `{ "mode": "standalone", "owner": "" }`; the owner is filled in at step 5 |
+| `auth` | `{ "mode": "standalone", "owner": "" }`; the owner is filled in at step 5. A fronted instance can add [`front_key`](#running-behind-a-gateway-fronted-mode) |
 | `problem_reports` | optional: where "Report a problem" sends reports ([below](#problem-reports-optional)); off when missing |
 | `vars` | optional: other non-secret variables, such as `DBA_ISSUER` or `SUBETHA_URL` |
 
@@ -259,6 +259,21 @@ if (!contractSatisfies(h.contract, GATEWAY_CONTRACT)) throw new Error(`cloudmail
 `spec/vectors/contract.json` lists what each contract covers: the `Front` methods, the assertion's
 fields, and each operation's method, path, scope and input fields.
 
+**Front key.** A binding can be made by anyone who may deploy a Worker in the account. To accept only
+your gateway, add `"front_key": true` to `auth`, make 32 random bytes, and set them on both Workers
+as a secret (`FRONT_KEY` here, any name in the gateway) without writing them down:
+
+```bash
+k="$(openssl rand -base64 32)"
+printf %s "$k" | npx wrangler secret put FRONT_KEY --config build/instances/production/wrangler.jsonc
+printf %s "$k" | npx wrangler secret put CLOUDMAIL_KEY --config <the gateway's config>
+```
+
+Then pass it: `createFrontClient(env.CLOUDMAIL, who, { key: env.CLOUDMAIL_KEY })`, or `{ key }` as the last
+argument of each method. A call without it gets `unauthorized`, every call gets `not_configured` while the
+secret is missing, and Wrangler refuses to deploy without it. `health()` needs no key. Gateways
+that send one should check for contract 1.1, since an older instance ignores it.
+
 The first call with the `FRONTED_OWNER` subject makes that person
 the owner; add others with `add_user`. Read *Fronted mode: what Front trusts* in
 [security.md](security.md) before you deploy.
@@ -377,7 +392,9 @@ environment in the instance file:
 
 - `{ "queue": "<name>" }`: each record is a message on that queue, or
 - `{ "service": "<worker>", "entrypoint": "<Name>" }`: a Worker whose entrypoint implements
-  `record(batch)`.
+  `record(batch)`. Add `"key": true` and set the `EVENTS_KEY` secret (as the
+  [front key](#running-behind-a-gateway-fronted-mode) is set), and it is called as `record(batch, key)`, so
+  that the service can refuse other callers. It should throw when it refuses: cloudmail tries again.
 
 Records are `SinkRecord`s from `@cloudmail/spec`: audit entries (`kind: "audit"`) and the events
 webhooks hear about (`kind: "event"`: `message.received`, `message.sent`, `message.failed`,

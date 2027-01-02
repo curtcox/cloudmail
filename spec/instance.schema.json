@@ -87,6 +87,10 @@
                 "type": "string",
                 "maxLength": 200,
                 "description": "Standalone: the devicebasedauth.org account that may claim the instance (empty until you know it). Fronted: the gateway subject that becomes the owner"
+              },
+              "front_key": {
+                "type": "boolean",
+                "description": "Fronted: refuse every call that does not carry the FRONT_KEY secret (docs/security.md)"
               }
             },
             "required": [
@@ -116,6 +120,10 @@
                 "maxLength": 100,
                 "pattern": "^[A-Za-z_$][\\w$]*$",
                 "description": "The service's named entrypoint (default: its default export)"
+              },
+              "key": {
+                "type": "boolean",
+                "description": "The service checks a key: record(batch, key) gets the EVENTS_KEY secret, which deploying then requires"
               }
             },
             "additionalProperties": false,

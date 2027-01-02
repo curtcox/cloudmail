@@ -47,6 +47,8 @@ PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
   PLAN §5.1. AUTH_MODE=fronted. call(operation, input, principal) plus streaming calls. fetch() serves /health only; OIDC, sessions, invites, /v1, /mcp and /auth are off; FRONTED_OWNER becomes the owner on its first call. spec/src/front.ts gets vectors. Add a docs/security.md section on what binding Front trusts, and a self-hosting section on running behind a gateway.
 - [x] Gateway contract versions: should /health and Front report one, and refuse a mismatched gateway? ^gateway-contract who:curt needs:decide after:fronted-mode done:2026-12-18
   PLAN Q9. Decided: report it, don't refuse. /health and Front.health() report `contract` (GATEWAY_CONTRACT, MAJOR.MINOR); gateways check it with contractSatisfies; spec/vectors/contract.json records what it covers.
+- [x] Keys between a gateway and a fronted instance: one Front asks for, one sent with each event batch ^caller-keys needs:ts,tests,docs who:claude done:2027-01-02
+  `FRONT_KEY` with `auth.front_key`, `EVENTS_KEY` with `events.key`; both are options. Gateway contract 1.1. docs/self-hosting.md, docs/security.md.
 - [x] Event sink: audit entries and mailbox events to an operator-bound service binding or queue ^event-sink who:claude needs:ts done:2026-12-18
   PLAN §5.1. Delivered at least once, with ids for deduplication and no message bodies. Works in standalone mode too.
 - [x] Embeddable UI: base path, injected transport, everything loaded through it ^ui-embed who:claude needs:ts after:fronted-mode done:2026-12-18

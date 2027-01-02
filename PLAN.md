@@ -285,8 +285,8 @@ stays the default.
 - **Entry points.** The Worker exports a `Front` entrypoint for
   [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
   `call(operation, input, principal)` covers every operation. Streaming calls cover raw MIME,
-  attachments, sanitized HTML, image-proxy fetches and the event stream. Only Workers that the
-  account owner binds can reach it.
+  attachments, sanitized HTML, image-proxy fetches and the event stream. Only a Worker bound to it
+  can reach it, and with the `FRONT_KEY` secret only one that sends the key.
 - **What is off.** The default `fetch()` serves `/health` only. These are off:
   - OIDC sign-in, cookie sessions and invites;
   - `/v1`, `/mcp` and `/auth/*`;
@@ -327,7 +327,7 @@ stays the default.
   rest of the repository. It exports the operation list, the input schemas, `scopesFor`, the
   principal assertion and a typed client for a `Front` binding.
 - **Event sink.** An optional `EVENTS` binding receives audit entries and mailbox events. It is a
-  service binding with `record(batch)`, or a queue. Delivery is at least once, with ids for
+  service binding with `record(batch)`, which can get a key to check, or a queue. Delivery is at least once, with ids for
   deduplication, and no message bodies. The sink works in standalone mode too.
 - **Embeddable UI.** The UI builds under a base path. `mount(element, { transport, basePath })`
   takes a transport, which is a fetch that the host page authorizes. It has no sign-in screen.

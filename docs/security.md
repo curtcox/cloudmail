@@ -21,9 +21,14 @@ in a public issue.
 
 With `AUTH_MODE=fronted`, cloudmail has no sign-in of its own. Its public `fetch()` answers
 `/health` and nothing else, and there is no route or `workers.dev` address. The only way in is
-the `Front` entrypoint, which only Workers the account owner binds to it can call. cloudmail
+the `Front` entrypoint, which only a Worker bound to it can call. Without a front key, cloudmail
 therefore trusts **whoever can bind it**: a principal assertion is believed because the binding
-is the authentication. Keep the gateway's Worker, and the rights to deploy Workers in that
+is the authentication, and anyone who may deploy any Worker in the account can make one.
+
+With the `FRONT_KEY` secret set, it believes only calls that carry that key, so a binding alone is
+not enough ([setting it](self-hosting.md#running-behind-a-gateway-fronted-mode)). The key does not
+protect the D1 database, the R2 bucket, the queues or the Durable Objects, which rights in the
+account still reach. Keep the gateway's Worker, and the rights to deploy Workers in that
 account, as protected as the mail itself.
 
 What the assertion can and can't do:
@@ -139,7 +144,7 @@ run no scripts and carry a stricter policy of their own.
 
 ## Secrets
 
-`CF_API_TOKEN`, `SUBETHA_TOKEN` and `SUBETHA_WEBHOOK_SECRET` are Worker secrets. They never
+`CF_API_TOKEN`, `SUBETHA_TOKEN`, `SUBETHA_WEBHOOK_SECRET`, `FRONT_KEY` and `EVENTS_KEY` are Worker secrets. They never
 appear in URLs, logs, exports or API responses. Webhook signing secrets are shown once, when the
 webhook is created. Session and invite tokens are stored only as hashes.
 

@@ -35,6 +35,10 @@ export interface Env {
   AUTH_MODE?: AuthMode;
   /** Fronted mode: the gateway subject that becomes the owner on its first call. */
   FRONTED_OWNER?: string;
+  /** Secret, fronted mode: what the gateway proves itself with to Front (docs/security.md). Without it, the binding alone does. */
+  FRONT_KEY?: string;
+  /** "true": refuse every Front call while FRONT_KEY is missing (the instance file's auth.front_key). */
+  FRONT_KEY_REQUIRED?: string;
   /** The deployed Worker name, for the Email Routing catch-all (default "cloudmail"). */
   WORKER_NAME?: string;
   /** Secret: SubEtha token (or use a DBA grant) for publishing. */
@@ -45,7 +49,9 @@ export interface Env {
   /** JSON of the operator's problem report topic, public key and days (spec/src/reports.ts); off when missing or wrong. */
   PROBLEM_REPORTS?: string;
   /** Optional event sink (PLAN §5.1): a queue, or a service binding with record(batch). */
-  EVENTS?: Queue<unknown> | { record(batch: unknown[]): Promise<void> };
+  EVENTS?: Queue<unknown> | { record(batch: unknown[], key?: string): Promise<void> };
+  /** Secret: sent beside each batch to a service binding, so that it can tell cloudmail from another caller. */
+  EVENTS_KEY?: string;
   EVENTS_KIND?: "queue" | "service" | string;
   /** Internal: the principal a Front.request call asserted (never a binding or variable). */
   FRONT_PRINCIPAL?: import("./auth/principal.ts").Principal;

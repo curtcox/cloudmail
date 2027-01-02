@@ -6,11 +6,25 @@ import { audit } from "../audit.ts";
 import type { Svc } from "../db.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { newId } from "../util.ts";
+import { newId, safeEqual } from "../util.ts";
 import type { Principal } from "./principal.ts";
 import { onFirstUser } from "./session.ts";
 
 export const isFronted = (env: Env) => env.AUTH_MODE === "fronted";
+
+/** Shorter cannot be 32 random bytes, in hex or base64. */
+const MIN_FRONT_KEY = 43;
+
+/**
+ * Front's caller is the gateway: it sent FRONT_KEY. Without that secret, the binding is the only proof, unless
+ * the instance file asks for a key; then, and with one too short to be random, every call is refused.
+ */
+export function checkFrontKey(env: Env, given: unknown): void {
+  const key = env.FRONT_KEY;
+  if (!key && env.FRONT_KEY_REQUIRED !== "true") return;
+  if (!key || key.length < MIN_FRONT_KEY) throw new ApiError("not_configured", "FRONT_KEY is missing or too short: set 32 random bytes with `wrangler secret put`", { reason: "front_key" });
+  if (typeof given !== "string" || !safeEqual(given, key)) throw new ApiError("unauthorized", "this call does not carry the instance's front key", { reason: "front_key" });
+}
 
 /** The user for a subject. FRONTED_OWNER becomes the owner on its first call; admins add others. */
 async function userForSubject(svc: Svc, a: PrincipalAssertion): Promise<{ id: string; role: Role; name: string }> {

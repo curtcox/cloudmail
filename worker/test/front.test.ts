@@ -110,6 +110,25 @@ describe("fronted mode", () => {
     expect(html.headers.get("content-type")).toContain("text/html");
   });
 
+  it("with a front key, refuses every call that does not carry it, and every call while it is missing", async () => {
+    const key = "k".repeat(43);
+    const answers = async (e: object, opts?: { key?: string }) => {
+      const f = front({ ...(frontedEnv as object), ...e } as never);
+      const call = await f.call("whoami", {}, person(), opts);
+      const rest = [f.stream("get_message_raw", { id: "m_nope" }, person(), opts), f.events("mb_nope", person(), opts), f.image("https://x.test/i.png", "bad", opts), f.request(new Request("https://g.example.com/v1/me"), person(), opts)];
+      return [call.ok ? 200 : call.status, ...(await Promise.all(rest)).map((r) => r.status)];
+    };
+    const open = await answers({});
+    expect(open).toEqual([200, 404, 404, expect.any(Number), 200]);
+    expect(open[3]).not.toBe(401);
+    expect(await answers({ FRONT_KEY: key }, { key })).toEqual(open);
+    for (const opts of [undefined, {}, { key: "" }, { key: `${key.slice(1)}x` }, { key: 7 as never }]) expect(await answers({ FRONT_KEY: key }, opts)).toEqual([401, 401, 401, 401, 401]);
+    expect(await front({ ...(frontedEnv as object), FRONT_KEY: key } as never).call("whoami", {}, person())).toMatchObject({ ok: false, error: { code: "unauthorized", reason: "front_key" } });
+    expect(await answers({ FRONT_KEY_REQUIRED: "true" }, { key })).toEqual([503, 503, 503, 503, 503]);
+    expect(await answers({ FRONT_KEY: "short" }, { key: "short" })).toEqual([503, 503, 503, 503, 503]);
+    expect(await front({ ...(frontedEnv as object), FRONT_KEY: key } as never).health()).toMatchObject({ ok: true });
+  });
+
   it("serves only /health over fetch, and Front only when fronted", async () => {
     const ctx = createExecutionContext();
     const health = await worker.fetch(new Request("https://x.example.com/health"), frontedEnv, ctx);

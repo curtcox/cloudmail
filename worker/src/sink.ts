@@ -25,6 +25,6 @@ export async function deliverToSink(svc: Svc, records: SinkRecord[]): Promise<vo
     svc.meter.add("queues.operations", records.length);
     await (svc.env.EVENTS as Queue<unknown>).sendBatch(records.map((body) => ({ body })));
   } else {
-    await (svc.env.EVENTS as { record(batch: SinkRecord[]): Promise<void> }).record(records);
+    await (svc.env.EVENTS as { record(batch: SinkRecord[], key?: string): Promise<void> }).record(records, svc.env.EVENTS_KEY);
   }
 }

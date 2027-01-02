@@ -9,10 +9,10 @@ export const AUTH_MODES = ["standalone", "fronted"] as const;
 export type AuthMode = (typeof AUTH_MODES)[number];
 
 /** Variables that hold secrets: set them with `wrangler secret put`, never in an instance file. */
-export const SECRET_VARS = ["CF_API_TOKEN", "SUBETHA_TOKEN", "SUBETHA_WEBHOOK_SECRET"] as const;
+export const SECRET_VARS = ["CF_API_TOKEN", "SUBETHA_TOKEN", "SUBETHA_WEBHOOK_SECRET", "FRONT_KEY", "EVENTS_KEY"] as const;
 
 /** Variables the renderer sets from the instance file's own fields. */
-const RENDERED_VARS = ["EVENTS_KIND", "ENVIRONMENT", "PUBLIC_URL", "EMAIL_PROVIDER", "AI_PROVIDER", "AUTH_MODE", "OWNER_DBA_ACCOUNT", "FRONTED_OWNER", "CF_ACCOUNT_ID", "WORKER_NAME", "PROBLEM_REPORTS"];
+const RENDERED_VARS = ["EVENTS_KIND", "ENVIRONMENT", "PUBLIC_URL", "EMAIL_PROVIDER", "AI_PROVIDER", "AUTH_MODE", "OWNER_DBA_ACCOUNT", "FRONTED_OWNER", "FRONT_KEY_REQUIRED", "CF_ACCOUNT_ID", "WORKER_NAME", "PROBLEM_REPORTS"];
 
 const name = (description: string) => s.str({ minLength: 1, maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", description });
 
@@ -29,11 +29,13 @@ export const INSTANCE_ENV_SCHEMA: JsonSchema = s.obj({
   auth: s.obj({
     mode: s.enum(AUTH_MODES),
     "owner?": s.str({ maxLength: 200, description: "Standalone: the devicebasedauth.org account that may claim the instance (empty until you know it). Fronted: the gateway subject that becomes the owner" }),
+    "front_key?": s.bool({ description: "Fronted: refuse every call that does not carry the FRONT_KEY secret (docs/security.md)" }),
   }),
   "events?": s.obj({
     "queue?": name("A queue that receives one message per record"),
     "service?": name("A Worker whose entrypoint implements record(batch)"),
     "entrypoint?": s.str({ maxLength: 100, pattern: "^[A-Za-z_$][\\w$]*$", description: "The service's named entrypoint (default: its default export)" }),
+    "key?": s.bool({ description: "The service checks a key: record(batch, key) gets the EVENTS_KEY secret, which deploying then requires" }),
   }, { description: "Optional event sink for audit entries and mailbox events (PLAN §5.1)" }),
   "problem_reports?": PROBLEM_REPORTS_SCHEMA,
   "vars?": s.obj({}, { additionalProperties: s.str({ maxLength: 2000 }), description: "Other non-secret variables, such as DBA_ISSUER or SUBETHA_URL" }),
@@ -55,8 +57,8 @@ export interface InstanceEnv {
   d1_id: string;
   email_provider: "cloudflare" | "capture";
   ai_provider: "workers" | "stub" | "none";
-  auth: { mode: AuthMode; owner?: string };
-  events?: { queue?: string; service?: string; entrypoint?: string };
+  auth: { mode: AuthMode; owner?: string; front_key?: boolean };
+  events?: { queue?: string; service?: string; entrypoint?: string; key?: boolean };
   problem_reports?: ProblemReports;
   vars?: Record<string, string>;
 }
@@ -78,9 +80,11 @@ export function validateInstance(value: unknown): SchemaProblem[] {
     if (e.auth.mode === "standalone" && !e.host) problems.push({ path: at("host"), message: "a standalone instance needs a host" });
     if (e.auth.mode === "fronted" && e.host) problems.push({ path: at("host"), message: "a fronted instance has no route; its gateway reaches it through a service binding" });
     if (e.auth.mode === "fronted" && !e.auth.owner) problems.push({ path: at("auth.owner"), message: "a fronted instance needs the gateway subject that becomes its owner" });
+    if (e.auth.front_key && e.auth.mode !== "fronted") problems.push({ path: at("auth.front_key"), message: "is only for a fronted instance" });
     if (!e.host && !e.public_url) problems.push({ path: at("public_url"), message: "without a host, give the URL people reach it at (the gateway's)" });
     if (e.events && !!e.events.queue === !!e.events.service) problems.push({ path: at("events"), message: "names either a queue or a service" });
     if (e.events?.entrypoint && !e.events.service) problems.push({ path: at("events.entrypoint"), message: "is only for a service" });
+    if (e.events?.key && !e.events.service) problems.push({ path: at("events.key"), message: "is only for a service" });
     if (e.problem_reports && e.auth.mode === "fronted") problems.push({ path: at("problem_reports"), message: "a fronted instance serves no page; the gateway's page passes problemReports to mount()" });
     for (const k of Object.keys(e.vars ?? {})) {
       if (!/^[A-Z][A-Z0-9_]*$/.test(k)) problems.push({ path: at(`vars.${k}`), message: "variable names are upper case" });
@@ -135,6 +139,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
   if (!e) throw new Error(`no environment ${envName}; the file has ${Object.keys(instance.environments).join(", ")}`);
   const r = instanceResources(e);
   const fronted = e.auth.mode === "fronted";
+  const secrets = [...(e.auth.front_key ? ["FRONT_KEY"] : []), ...(e.events?.key ? ["EVENTS_KEY"] : [])];
   const vars: Record<string, string> = {
     // DBA_ISSUER and other defaults from the local config, without its local-only values.
     ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !RENDERED_VARS.includes(k))),
@@ -147,6 +152,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     CF_ACCOUNT_ID: e.account_id,
     WORKER_NAME: e.worker,
     ...(fronted ? { FRONTED_OWNER: e.auth.owner! } : { OWNER_DBA_ACCOUNT: e.auth.owner ?? "" }),
+    ...(e.auth.front_key ? { FRONT_KEY_REQUIRED: "true" } : {}),
     ...(e.events ? { EVENTS_KIND: e.events.queue ? "queue" : "service" } : {}),
     ...(e.problem_reports ? { PROBLEM_REPORTS: JSON.stringify(e.problem_reports) } : {}),
   };
@@ -167,6 +173,8 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     preview_urls: false,
     ...(e.host ? { routes: [{ pattern: e.host, custom_domain: true }] } : {}),
     vars,
+    // Wrangler refuses to deploy while one of these is not set.
+    ...(secrets.length ? { secrets: { required: secrets } } : {}),
     // A fronted instance serves /health only, so it has no UI assets.
     ...(base.assets && !fronted ? { assets: { ...base.assets, directory: paths.assets } } : {}),
     durable_objects: base.durable_objects,

@@ -29,6 +29,19 @@ describe("createFrontClient", () => {
     expect(await (await mail.request(new Request("https://x.test/v1/threads"))).text()).toBe("/v1/threads");
   });
 
+  it("sends the front key last with every call but health", async () => {
+    const seen: Record<string, unknown> = {};
+    const binding = new Proxy({} as FrontBinding, { get: (_, name: string) => async (...args: unknown[]) => { seen[name] = args.at(-1); return name === "call" ? { ok: true, result: {} } : new Response(""); } });
+    const mail = createFrontClient(binding, reader, { key: "k1" }).as(reader);
+    await mail.call("list_threads", {}, { idempotencyKey: "i1" });
+    await mail.stream("get_message_raw", { id: "m" });
+    await mail.events();
+    await mail.image("u", "s");
+    await mail.request(new Request("https://x.test/v1/threads"));
+    await mail.health();
+    expect(seen).toEqual({ call: { idempotencyKey: "i1", key: "k1" }, stream: { key: "k1" }, events: { key: "k1" }, image: { key: "k1" }, request: { key: "k1" }, health: undefined });
+  });
+
   it("throws typed errors", async () => {
     const mail = createFrontClient(fakeBinding([]), reader);
     const e = await mail.call("get_thread", { id: "t" }).catch((x: unknown) => x);

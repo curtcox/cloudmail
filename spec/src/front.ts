@@ -1,6 +1,6 @@
 // Fronted mode (PLAN §5.1): an operator's gateway reaches cloudmail through the `Front` entrypoint
 // of a service binding and asserts who is calling. cloudmail trusts the assertion as far as the
-// binding goes (only Workers the account owner binds can call it) and then applies everything it
+// binding goes, and the front key where one is set (FrontCallOptions), and then applies everything it
 // applies to its own principals: role, mailbox membership, agent holds, person-only operations,
 // intent policy, throttles and the budget.
 import { satisfiedBy, SCOPES, type Role, type Scope } from "./actions.ts";
@@ -18,7 +18,7 @@ import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
  * for another contract; the gateway decides (see contractSatisfies). spec/vectors/contract.json
  * records what each version covers, and a test fails when it changes without a new version.
  */
-export const GATEWAY_CONTRACT = "1.0";
+export const GATEWAY_CONTRACT = "1.1";
 
 /** What /health and Front.health() report. */
 export interface Health {
@@ -136,6 +136,12 @@ export type FrontResult<T = unknown> =
   | { ok: true; result: T }
   | { ok: false; status: number; error: { code: string; message: string; [k: string]: unknown } };
 
+/** What every Front method but `health` takes last. */
+export interface FrontCallOptions {
+  /** The instance's FRONT_KEY, where it has one: proof that the caller is the gateway (docs/security.md). */
+  key?: string;
+}
+
 /**
  * The `Front` entrypoint as a gateway sees it through a service binding (PLAN §5.1).
  * - `call`: any JSON operation.
@@ -143,18 +149,18 @@ export type FrontResult<T = unknown> =
  * - `events`: a mailbox's live events as Server-Sent Events.
  * - `image`: a signed image-proxy fetch (the URLs `get_message_html` puts in its HTML).
  * - `request`: the REST surface (/v1/…) for an asserted principal, for an embedded UI.
- * - `health`: what /health reports, including the gateway contract.
+ * - `health`: what /health reports, including the gateway contract. It takes no key.
  */
 export interface FrontBinding {
-  call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts?: { idempotencyKey?: string }): Promise<FrontResult<T>>;
-  stream(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion): Promise<Response>;
-  events(mailbox: string | null, principal: PrincipalAssertion): Promise<Response>;
-  image(url: string, signature: string): Promise<Response>;
-  request(request: Request, principal: PrincipalAssertion): Promise<Response>;
+  call<T = unknown>(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts?: FrontCallOptions & { idempotencyKey?: string }): Promise<FrontResult<T>>;
+  stream(operation: string, input: Record<string, unknown>, principal: PrincipalAssertion, opts?: FrontCallOptions): Promise<Response>;
+  events(mailbox: string | null, principal: PrincipalAssertion, opts?: FrontCallOptions): Promise<Response>;
+  image(url: string, signature: string, opts?: FrontCallOptions): Promise<Response>;
+  request(request: Request, principal: PrincipalAssertion, opts?: FrontCallOptions): Promise<Response>;
   health(): Promise<Health>;
 }
 
-export interface FrontClientOptions {
+export interface FrontClientOptions extends FrontCallOptions {
   /**
    * Check `scopesFor(operation, input)` against the asserted scopes before calling, and refuse
    * locally when one is missing: a gateway's own, stronger check. Off by default, since cloudmail
@@ -177,6 +183,7 @@ async function errorFrom(res: Response): Promise<CloudmailError> {
  *   const { threads } = await mail.call("list_threads", { q: "is:unread" });
  */
 export function createFrontClient(binding: FrontBinding, principal: PrincipalAssertion, opts: FrontClientOptions = {}) {
+  const proof: FrontCallOptions = opts.key === undefined ? {} : { key: opts.key };
   const precheck = (operation: string, input: Record<string, unknown>) => {
     if (!opts.precheck) return;
     if (!OPERATION_BY_NAME.has(operation)) throw new CloudmailError(404, { error: { code: "not_found", message: `no operation ${operation}` } });
@@ -190,23 +197,23 @@ export function createFrontClient(binding: FrontBinding, principal: PrincipalAss
     as: (other: PrincipalAssertion) => createFrontClient(binding, other, opts),
     call: (async (operation: string, input: Record<string, unknown> = {}, extra: { idempotencyKey?: string } = {}): Promise<unknown> => {
       precheck(operation, input);
-      const r = await binding.call(operation, input, principal, extra);
+      const r = await binding.call(operation, input, principal, { ...extra, ...proof });
       if (!r.ok) throw new CloudmailError(r.status, { error: r.error });
       return r.result;
     }) as CallOperation<{ idempotencyKey?: string }>,
     async stream(operation: string, input: Record<string, unknown> = {}): Promise<Response> {
       precheck(operation, input);
-      const res = await binding.stream(operation, input, principal);
+      const res = await binding.stream(operation, input, principal, proof);
       if (!res.ok) throw await errorFrom(res);
       return res;
     },
     async events(mailbox: string | null = null): Promise<Response> {
-      const res = await binding.events(mailbox, principal);
+      const res = await binding.events(mailbox, principal, proof);
       if (!res.ok) throw await errorFrom(res);
       return res;
     },
-    image: (url: string, signature: string) => binding.image(url, signature),
-    request: (request: Request) => binding.request(request, principal),
+    image: (url: string, signature: string) => binding.image(url, signature, proof),
+    request: (request: Request) => binding.request(request, principal, proof),
     health: () => binding.health(),
   };
 }

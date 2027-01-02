@@ -43,6 +43,18 @@ describe("event sink", () => {
     expect(JSON.stringify(got2)).not.toContain(secret);
   });
 
+  it("sends EVENTS_KEY beside a batch to a service, and never to a queue", async () => {
+    const got: unknown[][] = [];
+    const service = { async record(...args: unknown[]) { got.push(args); } };
+    await audit(makeSvc({ ...env, EVENTS: service, EVENTS_KIND: "service", EVENTS_KEY: "the-events-key" } as never, () => {}), null, "test.keyed");
+    await audit(makeSvc({ ...env, EVENTS: service, EVENTS_KIND: "service" } as never, () => {}), null, "test.keyless");
+    expect(got.map(([, key]) => key)).toEqual(["the-events-key", undefined]);
+    const sent: unknown[] = [];
+    await audit(makeSvc({ ...env, EVENTS: { async sendBatch(m: unknown) { sent.push(m); } }, EVENTS_KIND: "queue", EVENTS_KEY: "the-events-key" } as never, () => {}), null, "test.queue");
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent)).not.toContain("the-events-key");
+  });
+
   it("does nothing without a binding, and retries a failed delivery", async () => {
     const plain = makeSvc(env as never, () => {});
     await audit(plain, null, "test.none");
