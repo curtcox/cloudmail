@@ -26,10 +26,14 @@ therefore trusts **whoever can bind it**: a principal assertion is believed beca
 is the authentication, and anyone who may deploy any Worker in the account can make one.
 
 With the `FRONT_KEY` secret set, it believes only calls that carry that key, so a binding alone is
-not enough ([setting it](self-hosting.md#running-behind-a-gateway-fronted-mode)). The key does not
-protect the D1 database, the R2 bucket, the queues or the Durable Objects, which rights in the
-account still reach. Keep the gateway's Worker, and the rights to deploy Workers in that
-account, as protected as the mail itself.
+not enough ([setting it](self-hosting.md#running-behind-a-gateway-fronted-mode)). The Durable
+Objects (live events and throttles) then refuse every caller but cloudmail itself, which sends them
+a key made from `FRONT_KEY`; the gateway has no use for them. Without the secret, whoever can bind
+them is believed, as in standalone mode.
+
+The key does not protect the D1 database, the R2 bucket or the queues, which have no code to ask for
+it and which rights in the account still reach. Nor does it replace protecting the account: keep the
+gateway's Worker, and the rights to deploy Workers in that account, as protected as the mail itself.
 
 What the assertion can and can't do:
 

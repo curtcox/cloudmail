@@ -5,9 +5,10 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { OPERATION_BY_NAME, type FrontBinding, type FrontCallOptions, type FrontResult, type Health, type PrincipalAssertion } from "@cloudmail/spec";
 import { mailboxesFor } from "./access.ts";
 import { createApp } from "./app.ts";
-import { checkFrontKey, isFronted, principalFromAssertion } from "./auth/fronted.ts";
+import { checkFrontKey } from "./auth/front-key.ts";
+import { isFronted, principalFromAssertion } from "./auth/fronted.ts";
 import { withSvc, type Svc } from "./db.ts";
-import { hubStub } from "./durable/hub.ts";
+import { hubFetch } from "./durable/hub.ts";
 import type { Env } from "./env.ts";
 import { health } from "./health.ts";
 import { ApiError, toApiError } from "./errors.ts";
@@ -72,7 +73,7 @@ export class Front extends WorkerEntrypoint<Env> implements FrontBinding {
         const mbs = await mailboxesFor({ ...svc, principal: p } as OpCtx, "mail:read");
         const id = mailbox ?? mbs[0]?.id;
         if (!id || !mbs.some((m) => m.id === id)) throw new ApiError("not_found", "no such mailbox");
-        return hubStub(this.env, id).fetch("https://hub/sse");
+        return await hubFetch(this.env, id, "/sse");
       });
     } catch (e) {
       return errorResponse(e);

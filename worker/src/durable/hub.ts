@@ -3,6 +3,11 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../env.ts";
 import type { Svc } from "../db.ts";
+import { toApiError } from "../errors.ts";
+import { checkOwnCaller, ownCallerKey } from "./own-callers.ts";
+
+/** Carries ownCallerKey(). Cloudflare redacts a header whose name contains "key" from its logs. */
+const CALLER = "x-caller-key";
 
 interface HubEvent { type: string; mailbox: string; [k: string]: unknown }
 
@@ -10,6 +15,12 @@ export class HubDO extends DurableObject<Env> {
   private sse = new Set<WritableStreamDefaultWriter<Uint8Array>>();
 
   override async fetch(req: Request): Promise<Response> {
+    try {
+      await checkOwnCaller(this.env, req.headers.get(CALLER));
+    } catch (e) {
+      const err = toApiError(e);
+      return Response.json(err.toJSON(), { status: err.status });
+    }
     const url = new URL(req.url);
     if (url.pathname === "/broadcast") {
       const event = await req.text();
@@ -44,12 +55,15 @@ export class HubDO extends DurableObject<Env> {
   }
 }
 
-export function hubStub(env: Env, mailboxId: string) {
-  return env.HUB.get(env.HUB.idFromName(mailboxId));
+/** Call a mailbox's hub as this Worker. */
+export async function hubFetch(env: Env, mailboxId: string, path: "/broadcast" | "/ws" | "/sse", init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set(CALLER, (await ownCallerKey(env)) ?? "");
+  return await env.HUB.get(env.HUB.idFromName(mailboxId)).fetch(`https://hub${path}`, { ...init, headers });
 }
 
 /** Tell open UIs and event followers about a change. Never fails the caller. */
 export function notify(svc: Svc, event: HubEvent) {
   svc.meter.add("do.requests", 1);
-  svc.waitUntil(hubStub(svc.env, event.mailbox).fetch("https://hub/broadcast", { method: "POST", body: JSON.stringify({ ...event, at: Date.now() }) }).catch(() => undefined));
+  svc.waitUntil(hubFetch(svc.env, event.mailbox, "/broadcast", { method: "POST", body: JSON.stringify({ ...event, at: Date.now() }) }).catch(() => undefined));
 }

@@ -25,6 +25,9 @@ every `Front` method but `health`: a fronted instance with the `FRONT_KEY` secre
 whose instance file says `auth.front_key` refuses every call until it is set. The event sink can send a key too
 (`events.key`, `EVENTS_KEY`), as `record(batch, key)`.
 
+An instance with the `FRONT_KEY` secret also refuses calls to its Durable Objects that do not come from its own Worker.
+While a new `FRONT_KEY`, or the first version that asks, spreads, a call may be refused for some seconds.
+
 Migrations:
 
 - `0001_init.sql`: the schema.

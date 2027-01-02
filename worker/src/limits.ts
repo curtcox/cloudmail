@@ -1,7 +1,7 @@
 // Throttles at five levels (PLAN §8) with defaults an admin can override (set_limit).
 import type { LimitDirection, LimitLevel } from "@cloudmail/spec";
 import type { Svc } from "./db.ts";
-import type { LimiterDO, TakeResult } from "./durable/limiter.ts";
+import { limiter } from "./durable/limiter.ts";
 
 export type Direction = LimitDirection;
 export type Level = LimitLevel | "sender";
@@ -20,9 +20,9 @@ export async function limitFor(svc: Svc, direction: Direction, level: Level, key
 
 export const bucketName = (direction: Direction, level: Level, key: string) => `${direction === "outbound" ? "out" : "in"}:${level}:${key}`;
 
-function stub(svc: Svc, name: string) {
+function metered(svc: Svc, name: string) {
   svc.meter.add("do.requests", 1);
-  return svc.env.LIMITER.get(svc.env.LIMITER.idFromName(name)) as unknown as DurableObjectStub<LimiterDO>;
+  return limiter(svc.env, name);
 }
 
 export interface LimitCheck { ok: boolean; level?: Level; key?: string; retryAfterS?: number; limit?: { per_minute: number; per_day: number } }
@@ -33,9 +33,9 @@ export async function takeAll(svc: Svc, direction: Direction, buckets: { level: 
   for (const b of buckets) {
     const limit = await limitFor(svc, direction, b.level, b.key);
     const name = bucketName(direction, b.level, b.key);
-    const r = (await stub(svc, name).take(limit.per_minute, limit.per_day, n)) as TakeResult;
+    const r = await metered(svc, name).take(limit.per_minute, limit.per_day, n);
     if (!r.ok) {
-      await Promise.all(taken.map((t) => stub(svc, t).refund(n)));
+      await Promise.all(taken.map((t) => metered(svc, t).refund(n)));
       return { ok: false, level: b.level, key: b.key, retryAfterS: r.retryAfterS, limit };
     }
     taken.push(name);
@@ -44,7 +44,7 @@ export async function takeAll(svc: Svc, direction: Direction, buckets: { level: 
 }
 
 export async function peekBucket(svc: Svc, direction: Direction, level: Level, key: string) {
-  return (await stub(svc, bucketName(direction, level, key)).peek()) as { minute: number; day: number };
+  return await metered(svc, bucketName(direction, level, key)).peek();
 }
 
 export async function isPaused(svc: Svc, keys: string[]): Promise<{ key: string; reason: string } | null> {

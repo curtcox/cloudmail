@@ -5,7 +5,7 @@ import { authenticate } from "./auth/session.ts";
 import { mailboxesFor } from "./access.ts";
 import { withSvc, type Svc } from "./db.ts";
 import { isLocal, type AppEnv } from "./env.ts";
-import { hubStub } from "./durable/hub.ts";
+import { hubFetch } from "./durable/hub.ts";
 import { ApiError } from "./errors.ts";
 import { handleEmail } from "./inbound.ts";
 import { isPrivateHost, verifyProxy } from "./mail/html.ts";
@@ -71,9 +71,9 @@ export function registerExtraRoutes(app: Hono<AppEnv>) {
         const mbs = await mailboxesFor(ctx, "mail:read");
         const id = c.req.query("mailbox") ?? mbs[0]?.id;
         if (!id || !mbs.some((m) => m.id === id)) throw new ApiError("not_found", "no such mailbox");
-        if (path === "/v1/live") return hubStub(c.env, id).fetch("https://hub/ws", { headers: c.req.raw.headers });
+        if (path === "/v1/live") return await hubFetch(c.env, id, "/ws", { headers: c.req.raw.headers });
         // A Durable Object's response has immutable headers; copy it so the app can add its own.
-        const sse = await hubStub(c.env, id).fetch("https://hub/sse", { headers: c.req.raw.headers });
+        const sse = await hubFetch(c.env, id, "/sse", { headers: c.req.raw.headers });
         return new Response(sse.body, sse);
       }),
     );

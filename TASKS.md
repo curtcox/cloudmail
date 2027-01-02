@@ -49,6 +49,8 @@ PLAN §2.1 and §5.1. Each is built as a general option that names no operator.
   PLAN Q9. Decided: report it, don't refuse. /health and Front.health() report `contract` (GATEWAY_CONTRACT, MAJOR.MINOR); gateways check it with contractSatisfies; spec/vectors/contract.json records what it covers.
 - [x] Keys between a gateway and a fronted instance: one Front asks for, one sent with each event batch ^caller-keys needs:ts,tests,docs who:claude done:2027-01-02
   `FRONT_KEY` with `auth.front_key`, `EVENTS_KEY` with `events.key`; both are options. Gateway contract 1.1. docs/self-hosting.md, docs/security.md.
+- [x] Durable Objects answer only the instance's own Worker where there is a front key ^own-callers needs:ts,tests,docs who:claude done:2027-01-02
+  HubDO and LimiterDO ask for a key made from `FRONT_KEY` (worker/src/durable/own-callers.ts). Nothing new to set. docs/security.md.
 - [x] Event sink: audit entries and mailbox events to an operator-bound service binding or queue ^event-sink who:claude needs:ts done:2026-12-18
   PLAN §5.1. Delivered at least once, with ids for deduplication and no message bodies. Works in standalone mode too.
 - [x] Embeddable UI: base path, injected transport, everything loaded through it ^ui-embed who:claude needs:ts after:fronted-mode done:2026-12-18
