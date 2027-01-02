@@ -76,7 +76,7 @@ function ThreadList({ mailbox, q }: { mailbox: string; q: string }) {
               <input type="checkbox" aria-label="Select" checked={selected.has(t.id)} onClick={(e) => e.stopPropagation()} onChange={() => setSelected((s) => { const n = new Set(s); n.has(t.id) ? n.delete(t.id) : n.add(t.id); return n; })} />
               <button class={`star ${t.starred ? "on" : ""}`} aria-label={t.starred ? "Unstar" : "Star"} onClick={(e) => { e.stopPropagation(); void modifyThreads([t.id], { star: !t.starred }); }}>★</button>
               <span class="who">{t.participants.join(", ")}{t.messages > 1 && <span class="n"> {t.messages}</span>}</span>
-              <span class="what">{t.labels.map((l) => <span class="chip">{l}</span>)}<b>{t.subject || "(no subject)"}</b> <span class="snippet">— {t.snippet}</span></span>
+              <span class="what">{t.labels.length > 0 && <span class="labels">{t.labels.map((l) => <span class="chip">{l}</span>)}</span>}<b>{t.subject || "(no subject)"}</b> <span class="snippet">— {t.snippet}</span></span>
               {t.has_attachments && <span class="clip" aria-label="Has attachments">📎</span>}
               <time>{when(t.last_at)}</time>
             </li>

@@ -138,6 +138,25 @@ test("on a phone each conversation has its sender above its subject", async ({ p
   expect(add.x + add.width).toBeLessThanOrEqual(320);
 });
 
+test("on a phone labels give way to the subject", async ({ page, request }) => {
+  const s = subject("Plans for lunch");
+  await inject(request, { subject: s });
+  await expect.poll(async () => (await api<{ threads: unknown[] }>(request, "GET", `/v1/threads?q=${encodeURIComponent(s)}`)).body.threads.length).toBe(1);
+  const { body } = await api<{ threads: { id: string }[] }>(request, "GET", `/v1/threads?q=${encodeURIComponent(s)}`);
+  const add = ["Waiting for an answer from a supplier", "Needs a second pair of eyes", "Later"];
+  expect((await api(request, "POST", `/v1/threads/${body.threads[0]!.id}/modify`, { add_labels: add })).status).toBe(200);
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const row = page.getByRole("option").filter({ hasText: s });
+  await expect(row.locator(".chip")).toHaveCount(3);
+  // The whole subject fits, with something of the labels after it and inside the row.
+  expect(await row.locator("b").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+  const [what, title, labels] = await Promise.all([".what", "b", ".labels"].map(async (part) => (await row.locator(part).boundingBox())!));
+  expect(labels!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+  expect(labels!.width).toBeGreaterThan(40);
+  expect(labels!.x + labels!.width).toBeLessThanOrEqual(what!.x + what!.width + 1);
+});
+
 test("admins change settings through the same operations", async ({ page, request }) => {
   await signIn(page);
   await page.getByRole("link", { name: "Settings" }).click();
